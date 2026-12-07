@@ -1,0 +1,2716 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IQ Analyzer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
+<style>
+/* ── Reset ──────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: #dfe8d0;
+  font-family: 'Sora', 'Segoe UI', sans-serif;
+  font-size: 13px;
+  color: #1f2a1f;
+  min-height: 100vh;
+  padding: 18px;
+}
+
+/* ── Outer card ─────────────────────────────────────── */
+.app-card {
+  background: #f5f8ef;
+  border-radius: 20px;
+  border: 1px solid #cdd8ba;
+  box-shadow: 0 4px 32px rgba(60,80,40,0.10);
+  overflow: hidden;
+  min-height: calc(100vh - 36px);
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── Page title ─────────────────────────────────────── */
+.page-title {
+  padding: 18px 24px 0;
+  font-size: 20px;
+  font-weight: 700;
+  color: #1f2a1f;
+  letter-spacing: -0.3px;
+}
+.page-subtitle {
+  padding: 2px 24px 10px;
+  font-size: 11px;
+  color: #7a8f6a;
+  font-weight: 400;
+}
+
+/* ── Main two-column layout ─────────────────────────── */
+.main-layout {
+  display: grid;
+  grid-template-columns: 264px 1fr;
+  gap: 14px;
+  padding: 0 16px 16px;
+  flex: 1;
+  min-height: 0;
+}
+
+/* ── Left sidebar ───────────────────────────────────── */
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: calc(100vh - 90px);
+  overflow-y: auto;
+}
+
+.panel {
+  background: #ffffff;
+  border-radius: 14px;
+  border: 1px solid #dde8cc;
+  padding: 14px;
+}
+.panel-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #1f2a1f;
+  margin-bottom: 3px;
+}
+.panel-desc {
+  font-size: 11px;
+  color: #8a9e78;
+  margin-bottom: 12px;
+  line-height: 1.4;
+}
+
+/* File upload box */
+.upload-box {
+  background: #f0f7e6;
+  border: 1.5px dashed #a8c882;
+  border-radius: 10px;
+  padding: 12px;
+  text-align: center;
+  cursor: pointer;
+  transition: all 0.15s;
+  margin-bottom: 10px;
+}
+.upload-box:hover { background: #e8f3da; border-color: #7ab050; }
+.upload-box.drag-over { background: #dff0cc; border-color: #5a9030; }
+.upload-box input { display: none; }
+.upload-box-icon {
+  width: 36px; height: 36px;
+  background: #c8e4a0;
+  border-radius: 50%;
+  margin: 0 auto 8px;
+  display: flex; align-items: center; justify-content: center;
+}
+.upload-box-icon svg { color: #4a8020; }
+.upload-label { font-size: 12px; font-weight: 600; color: #3a6818; margin-bottom: 2px; }
+.upload-sub { font-size: 10.5px; color: #8aae68; }
+.file-chosen { font-size: 11px; color: #4a7030; font-weight: 500; margin-top: 6px; font-style: italic; }
+
+/* Format row */
+.form-row { margin-bottom: 8px; }
+.form-label {
+  font-size: 10px;
+  font-weight: 700;
+  color: #8a9e78;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  margin-bottom: 4px;
+  display: block;
+}
+select, input[type="number"], input[type="text"] {
+  width: 100%;
+  background: #f5f8ef;
+  border: 1.5px solid #cdd8ba;
+  color: #1f2a1f;
+  padding: 6px 9px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-family: inherit;
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+select:focus, input:focus {
+  border-color: #7ab050;
+  box-shadow: 0 0 0 3px rgba(122,176,80,0.15);
+}
+
+/* Inline two-field row */
+.form-row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+
+/* Range row */
+.range-row { display: flex; gap: 6px; align-items: center; }
+.range-row input { flex: 1; }
+.range-sep { font-size: 11px; color: #a0b888; font-weight: 700; }
+
+/* Analyze button */
+.btn-analyze {
+  width: 100%;
+  background: #5a9030;
+  border: none;
+  color: #fff;
+  padding: 9px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.15s;
+  box-shadow: 0 2px 8px rgba(90,144,48,0.30);
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+}
+.btn-analyze:hover { background: #4a7828; box-shadow: 0 4px 14px rgba(90,144,48,0.4); }
+.btn-analyze:disabled { opacity: 0.45; cursor: not-allowed; box-shadow: none; }
+
+.btn-reset {
+  width: 100%;
+  background: #fff;
+  border: 1.5px solid #cdd8ba;
+  color: #5a7048;
+  padding: 7px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.15s;
+  margin-top: 6px;
+}
+.btn-reset:hover { background: #f0f7e6; border-color: #9ac872; }
+
+/* Status */
+#status {
+  font-size: 11px;
+  font-weight: 500;
+  min-height: 18px;
+  margin-top: 6px;
+  padding: 4px 0 0;
+}
+.status-ok   { color: #3a7820; }
+.status-err  { color: #c03030; }
+.status-info { color: #5a7890; }
+
+/* Stats mini-cards */
+.stats-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.stat-mini {
+  background: #f0f7e6;
+  border-radius: 8px;
+  border: 1px solid #d0e0b8;
+  padding: 7px 8px;
+}
+.stat-mini-label { font-size: 9.5px; font-weight: 700; color: #8aaa68; text-transform: uppercase; letter-spacing: 0.5px; }
+.stat-mini-val   { font-size: 12px; font-weight: 700; color: #2a5010; font-family: 'Consolas', monospace; margin-top: 1px; }
+
+/* ── Plot type dropdown row ──────────────────────────── */
+.plot-selector-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+.plot-selector-label {
+  font-size: 10px;
+  font-weight: 700;
+  color: #8a9e78;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  white-space: nowrap;
+}
+.plot-type-select {
+  flex: 1;
+  min-width: 180px;
+  background: #1a2812;
+  border: 1.5px solid #2e4020;
+  color: #8ab870;
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-family: inherit;
+  font-weight: 600;
+  outline: none;
+  cursor: pointer;
+  transition: border-color 0.15s, box-shadow 0.15s;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238ab870' stroke-width='2.5'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+  padding-right: 28px;
+}
+.plot-type-select:focus {
+  border-color: #7ab050;
+  box-shadow: 0 0 0 3px rgba(90,160,48,0.18);
+}
+.plot-type-select option {
+  background: #1a2812;
+  color: #8ab870;
+}
+
+/* ── Right plot area ────────────────────────────────── */
+.plot-area {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* Drop zone inside plot area */
+.drop-zone {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: #111a0c;
+  border-radius: 16px;
+  border: 2px dashed #3a5028;
+  gap: 12px;
+  cursor: pointer;
+  transition: all 0.2s;
+  min-height: 500px;
+  color: #4a7038;
+}
+.drop-zone:hover, .drop-zone.drag-over {
+  border-color: #7ab050;
+  background: #0e1609;
+}
+.dz-icon-wrap {
+  width: 56px; height: 56px;
+  background: #1e3012;
+  border-radius: 14px;
+  display: flex; align-items: center; justify-content: center;
+}
+.dz-title { font-size: 14px; font-weight: 600; color: #6a9048; }
+.dz-sub { font-size: 11.5px; color: #3a5828; }
+
+/* Plot grid inside dark container */
+.plot-container {
+  flex: 1;
+  background: #0e1609;
+  border-radius: 16px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+}
+.plots-grid {
+  display: grid;
+  gap: 12px;
+  flex: 1;
+}
+.plots-grid.cols-2 { grid-template-columns: 1fr 1fr; }
+.plots-grid.cols-1 { grid-template-columns: 1fr; }
+
+.plot-card {
+  background: #111a0c;
+  border-radius: 12px;
+  border: 1px solid #243018;
+  overflow: hidden;
+}
+.plot-card.full-width { grid-column: 1 / -1; }
+
+.plot-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap; gap: 6px;
+  padding: 8px 12px;
+  border-bottom: 1px solid #1e2a14;
+  background: #0e1609;
+}
+.plot-card-title {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #8ab870;
+  display: flex; align-items: center; gap: 6px;
+}
+.plot-card-title .tdot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+.plot-card-controls {
+  display: flex; gap: 6px; align-items: center; flex-wrap: wrap;
+}
+.plot-card-controls label { font-size: 10px; color: #5a7848; font-weight: 600; }
+.plot-card-controls select {
+  width: auto; min-width: 60px; padding: 2px 6px;
+  font-size: 10.5px; border-radius: 5px; border-width: 1px;
+  background: #1a2812; border-color: #2e4020; color: #8ab870;
+}
+.plot-card-controls select:focus { border-color: #7ab050; box-shadow: none; }
+.plot-card-controls input[type=number] {
+  width: 52px; padding: 2px 5px; font-size: 10.5px; border-radius: 5px;
+  border: 1px solid #2e4020; background: #1a2812; color: #8ab870;
+  font-family: inherit; text-align: right;
+}
+.plot-card-controls input[type=number]:focus { border-color: #7ab050; outline: none; box-shadow: none; }
+
+/* Constellation / Symbol FFT demod bar — its own row so the fields can never be clipped */
+.const-ctrl-bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px;
+  padding: 8px 12px; background: #0c1408; border-bottom: 1px solid #1e2a14;
+}
+.ccb-group { display: flex; align-items: center; gap: 5px; }
+.ccb-tag {
+  font-size: 9px; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase;
+  color: #6a9048; padding: 2px 6px; border: 1px solid #2a3c1c; border-radius: 4px; background: #141e0c;
+}
+.const-ctrl-bar label { font-size: 10px; color: #5a7848; font-weight: 600; white-space: nowrap; }
+.const-ctrl-bar select {
+  width: auto; padding: 3px 7px; font-size: 10.5px; border-radius: 5px;
+  border: 1px solid #2e4020; background: #1a2812; color: #8ab870; font-family: inherit;
+}
+.const-ctrl-bar input[type=number] {
+  width: 58px; padding: 3px 6px; font-size: 10.5px; border-radius: 5px;
+  border: 1px solid #2e4020; background: #1a2812; color: #8ab870;
+  font-family: inherit; text-align: right;
+}
+.const-ctrl-bar select:focus,
+.const-ctrl-bar input[type=number]:focus { border-color: #7ab050; outline: none; box-shadow: none; }
+#constSubch { border-color: #4a6838; color: #a8e078; font-weight: 700; }
+.const-ctrl-bar .ccb-hint { font-size: 9.5px; color: #4a6838; }
+.ccb-btn {
+  font-family: inherit; font-size: 10px; font-weight: 600; color: #8ab870;
+  background: #1a2812; border: 1px solid #2e4020; border-radius: 5px;
+  padding: 3px 7px; cursor: pointer; white-space: nowrap;
+}
+.ccb-btn:hover { border-color: #7ab050; color: #a8e078; }
+.ccb-btn:active { background: #24381a; }
+.ccb-sep { width: 1px; align-self: stretch; background: #1e2a14; margin: 0 2px; }
+
+.plot-body { background: #111a0c; }
+.plotly-chart   { width: 100%; height: 280px; }
+.spectrum-chart { width: 100%; height: 480px; }
+.window-info { font-size: 9.5px; color: #4a6838; padding: 3px 12px 7px; background: #111a0c; font-weight: 500; }
+
+/* ── Marker panel (sidebar) ──────────────────────────── */
+.mk-slots-row { display: grid; grid-template-columns: repeat(4,1fr); gap: 5px; margin-bottom: 8px; }
+.mk-slot-btn {
+  display: flex; align-items: center; justify-content: center; gap: 4px;
+  font-size: 11px; font-weight: 700; padding: 5px 0; border-radius: 6px;
+  border: 1px solid #2a3c1c; background: #141e0c; color: #5a7848;
+  cursor: pointer; font-family: inherit; transition: all 0.15s;
+}
+.mk-slot-btn:hover { border-color: #4a6838; color: #8ab870; background: #1a2812; }
+.mk-slot-btn.mk-enabled { border-color: #3a5428; background: #1c2c14; color: #88b860; }
+.mk-slot-btn.mk-active {
+  border-color: var(--mk-c, #8ab870); color: var(--mk-c, #8ab870);
+  background: rgba(255,255,255,0.04);
+  box-shadow: 0 0 0 1.5px var(--mk-c, #8ab870) inset;
+}
+.mk-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+.mk-delta-row { display: flex; align-items: center; gap: 7px; margin-bottom: 8px; }
+.mk-chk-lbl { display: flex; align-items: center; gap: 5px; cursor: pointer; font-size: 11px; color: #7a9870; font-weight: 600; white-space: nowrap; }
+.mk-chk-lbl input { accent-color: #7ab050; cursor: pointer; }
+.mk-delta-sel { flex: 1; font-size: 10.5px; }
+.mk-delta-sel:disabled { opacity: 0.35; }
+.mk-readings table { width: 100%; border-collapse: collapse; font-size: 10px; margin-bottom: 4px; }
+.mk-readings th { font-size: 9px; color: #4a6838; font-weight: 700; padding: 3px 5px 4px; border-bottom: 1px solid #1e2a14; text-align: left; letter-spacing: 0.04em; }
+.mk-readings td { padding: 2px 5px; color: #8ac878; border-bottom: 1px solid #141e0c; font-variant-numeric: tabular-nums; }
+.mk-readings td.mk-id { font-weight: 700; width: 22px; }
+.mk-readings tr.mk-drow td { color: #c89830; font-size: 9.5px; }
+.mk-hint { font-size: 9.5px; color: #5a9850; padding: 3px 0 0; min-height: 14px; }
+.plotly-chart.mk-xhair, .spectrum-chart.mk-xhair { cursor: crosshair !important; }
+
+/* ── Trace / hold panel ──────────────────────────────── */
+.tr-row { display: grid; grid-template-columns: 12px 1fr auto auto; gap: 6px; align-items: center;
+  padding: 4px 6px; border-radius: 7px; border: 1px solid transparent; margin-bottom: 3px; background: #f0f7e6; }
+.tr-row.tr-live { border-color: #7ab050; background: #e4f2d2; }
+.tr-row.tr-empty { opacity: .55; }
+.tr-sw { width: 10px; height: 10px; border-radius: 50%; }
+.tr-name { font-size: 10.5px; font-weight: 600; color: #2a5010; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.tr-name small { font-weight: 500; color: #7a9a60; }
+.tr-hold { display: flex; align-items: center; gap: 3px; font-size: 10px; font-weight: 700; color: #5a7048; cursor: pointer; }
+.tr-hold input { accent-color: #5a9030; cursor: pointer; }
+.tr-x { cursor: pointer; color: #b05040; font-size: 11px; font-weight: 700; padding: 0 3px; }
+.tr-hint { font-size: 9.5px; color: #8a9e78; margin-top: 4px; line-height: 1.4; }
+
+/* ── Export panel ────────────────────────────────────── */
+.export-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 8px; }
+.export-row .form-label { font-size: 10px; margin-bottom: 2px; }
+.btn-export {
+  width: 100%; padding: 7px 0; border-radius: 8px;
+  border: 1px solid #3a5028; background: #1e3018; color: #8ab870;
+  font-size: 12px; font-weight: 700; cursor: pointer; font-family: inherit;
+  display: flex; align-items: center; justify-content: center; gap: 7px;
+  transition: background 0.15s, border-color 0.15s;
+}
+.btn-export:hover { background: #2a4020; border-color: #5a8048; color: #b0e080; }
+.btn-export:disabled { opacity: 0.45; cursor: not-allowed; }
+.export-info { font-size: 9.5px; color: #5a7848; margin-top: 5px; text-align: center; }
+
+/* ── Responsive ─────────────────────────────────────── */
+@media (max-width: 860px) {
+  .main-layout { grid-template-columns: 1fr; }
+  .plots-grid { grid-template-columns: 1fr !important; }
+  .plot-card.full-width { grid-column: 1; }
+}
+
+/* ── Info toast ──────────────────────────────────────── */
+#infoToast {
+  position: fixed;
+  top: 24px;
+  left: 50%;
+  transform: translateX(-50%) translateY(-80px);
+  background: #2d5a1b;
+  color: #d8f0c4;
+  border: 1.5px solid #5a9e38;
+  border-radius: 10px;
+  padding: 10px 18px;
+  font-size: 12.5px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.25);
+  z-index: 10000;
+  transition: transform 0.28s cubic-bezier(.22,1,.36,1), opacity 0.28s;
+  opacity: 0;
+  pointer-events: none;
+  white-space: nowrap;
+}
+#infoToast.show {
+  transform: translateX(-50%) translateY(0);
+  opacity: 1;
+}
+
+/* ── Error modal ─────────────────────────────────────── */
+#errOverlay {
+  position: fixed; inset: 0;
+  background: rgba(10,18,8,0.55);
+  backdrop-filter: blur(3px);
+  display: flex; align-items: center; justify-content: center;
+  z-index: 9999;
+  animation: fadeIn 0.15s ease;
+}
+@keyframes fadeIn { from { opacity:0 } to { opacity:1 } }
+#errModal {
+  background: #f5f8ef;
+  border: 1.5px solid #c0392b;
+  border-radius: 14px;
+  box-shadow: 0 8px 40px rgba(0,0,0,0.28);
+  padding: 24px 24px 20px;
+  max-width: 420px;
+  width: calc(100vw - 48px);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  animation: slideUp 0.18s ease;
+}
+@keyframes slideUp { from { transform:translateY(12px); opacity:0 } to { transform:none; opacity:1 } }
+#errIcon {
+  color: #c0392b;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#errBody { flex: 1; }
+#errTitle {
+  font-size: 14px;
+  font-weight: 700;
+  color: #c0392b;
+  margin-bottom: 6px;
+}
+#errMsg {
+  font-size: 12.5px;
+  color: #2a3820;
+  line-height: 1.6;
+  word-break: break-word;
+}
+#errClose {
+  align-self: flex-end;
+  background: #c0392b;
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  padding: 7px 22px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+#errClose:hover { background: #a93226; }
+</style>
+</head>
+<body>
+
+<div class="app-card">
+
+  <!-- Page title -->
+  <div class="page-title">IQ Analyzer</div>
+  <div class="page-subtitle">Upload an IQ capture file, configure signal parameters, then select plots to display.</div>
+
+  <!-- Main two-column layout -->
+  <div class="main-layout">
+
+    <!-- ── LEFT SIDEBAR ──────────────────────────────── -->
+    <div class="sidebar">
+
+      <!-- Control desk panel -->
+      <div class="panel">
+        <div class="panel-title">Control Desk</div>
+        <div class="panel-desc">Upload data, set signal parameters, then analyze.</div>
+
+        <!-- Drop / upload -->
+        <div class="upload-box" id="uploadBox" onclick="document.getElementById('fileInput').click()">
+          <input type="file" id="fileInput" multiple>
+          <div class="upload-box-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+              <polyline points="17 8 12 3 7 8"/>
+              <line x1="12" y1="3" x2="12" y2="15"/>
+            </svg>
+          </div>
+          <div class="upload-label">Upload your IQ file</div>
+          <div class="upload-sub">Hex text · CF32 · CF64 · CS16 · CS8 · CU8 · IQ32 (.bin) · Signal Hound (.iq+.xml)</div>
+          <div class="file-chosen" id="fileName">No file chosen</div>
+        </div>
+
+        <!-- Format -->
+        <div class="form-row">
+          <label class="form-label">Data Format</label>
+          <select id="dataFormat">
+            <option value="hex16" selected>Hex Text (0x I/Q int16)</option>
+            <option value="float32">float32 — CF32</option>
+            <option value="float64">float64 — CF64</option>
+            <option value="int16">int16 binary — CS16</option>
+            <option value="iq32">32-bit word .bin — Q low / I high</option>
+            <option value="int8">int8 binary — CS8</option>
+            <option value="uint8">uint8 binary — CU8</option>
+            <option value="mat">MATLAB .mat (variable Y)</option>
+            <option value="csv">CSV — I,Q per line</option>
+            <option value="csv_seq">CSV — alternating I / Q lines</option>
+            <option value="txt_iq">Text — I Q per line (space separated)</option>
+            <option value="shiq">Signal Hound IQ (.iq + .xml)</option>
+          </select>
+        </div>
+
+        <!-- Sample rate + center freq -->
+        <div class="form-row-2" style="margin-bottom:8px">
+          <div>
+            <label class="form-label">Sample Rate (Hz)</label>
+            <input type="text" id="sampleRate" value="1000000" placeholder="e.g. 1e6">
+          </div>
+          <div>
+            <label class="form-label">Center Freq (Hz)</label>
+            <input type="text" id="centerFreq" value="0" placeholder="e.g. 915e6">
+          </div>
+        </div>
+
+        <!-- Sample range -->
+        <div class="form-row">
+          <label class="form-label">Sample Range</label>
+          <div class="range-row">
+            <input type="number" id="sampleStart" value="0" min="0" placeholder="Start">
+            <span class="range-sep">→</span>
+            <input type="number" id="sampleEnd" value="" placeholder="End (all)">
+          </div>
+        </div>
+
+        <!-- Swap I/Q -->
+        <div class="form-row" style="margin-top:2px">
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;color:#8ab870;font-size:0.78rem;font-weight:500">
+            <input type="checkbox" id="swapIQ" onchange="applySwap()" style="accent-color:#5aab28;width:13px;height:13px;cursor:pointer">
+            Swap I/Q channels
+          </label>
+        </div>
+
+        <!-- Arithmetic Shift Right -->
+        <div class="form-row" style="margin-top:4px">
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;color:#8ab870;font-size:0.78rem;font-weight:500">
+            <input type="checkbox" id="asrEnable" onchange="toggleASR()" style="accent-color:#5aab28;width:13px;height:13px;cursor:pointer">
+            Arithmetic Shift Right
+          </label>
+          <div id="asrControls" style="display:none;margin-top:6px">
+            <label class="form-label">Shift Amount (bits)</label>
+            <input type="number" id="asrBits" value="1" min="1" max="31" placeholder="1 – 31">
+          </div>
+        </div>
+
+        <!-- Resample -->
+        <div class="form-row" style="margin-top:4px">
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;color:#8ab870;font-size:0.78rem;font-weight:500">
+            <input type="checkbox" id="resampleEnable" onchange="toggleResample()" style="accent-color:#5aab28;width:13px;height:13px;cursor:pointer">
+            Resample
+          </label>
+          <div id="resampleControls" style="display:none;margin-top:6px">
+            <label class="form-label">Target Sample Rate (Hz)</label>
+            <input type="text" id="resampleRate" value="" placeholder="e.g. 1e6">
+          </div>
+        </div>
+
+        <!-- Analyze -->
+        <button class="btn-analyze" id="analyzeBtn" onclick="analyze()" disabled>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+          Analyze
+        </button>
+        <button class="btn-reset" onclick="resetAll()">Reset</button>
+
+        <div id="status" class="status-info"></div>
+      </div>
+
+      <!-- Stats panel (hidden until data loaded) -->
+      <div class="panel" id="statsPanel" style="display:none">
+        <div class="panel-title" style="margin-bottom:8px">Signal Stats</div>
+        <div class="stats-grid">
+          <div class="stat-mini"><div class="stat-mini-label">Samples</div><div class="stat-mini-val" id="st-samples">—</div></div>
+          <div class="stat-mini"><div class="stat-mini-label">Duration</div><div class="stat-mini-val" id="st-duration">—</div></div>
+          <div class="stat-mini"><div class="stat-mini-label">Sample Rate</div><div class="stat-mini-val" id="st-fs">—</div></div>
+          <div class="stat-mini"><div class="stat-mini-label">Center Freq</div><div class="stat-mini-val" id="st-fc">—</div></div>
+          <div class="stat-mini"><div class="stat-mini-label">Mean Power</div><div class="stat-mini-val" id="st-power">—</div></div>
+          <div class="stat-mini"><div class="stat-mini-label">Peak Power</div><div class="stat-mini-val" id="st-peak">—</div></div>
+          <div class="stat-mini"><div class="stat-mini-label">PAPR</div><div class="stat-mini-val" id="st-papr">—</div></div>
+          <div class="stat-mini"><div class="stat-mini-label">Mean Amp</div><div class="stat-mini-val" id="st-amp">—</div></div>
+          <div class="stat-mini"><div class="stat-mini-label">DC I / Q</div><div class="stat-mini-val" id="st-dc">—</div></div>
+        </div>
+      </div>
+
+      <!-- Trace / hold panel -->
+      <div class="panel" id="tracePanel" style="display:none">
+        <div class="panel-title" style="margin-bottom:8px">Traces (6)</div>
+        <div id="traceRows"></div>
+        <div class="tr-hint">Tick <b>Hold</b> to freeze a trace. The next file you Analyze goes into the next free trace and is superimposed on the held ones. Click a name to choose where the next file loads. ✕ clears a trace.</div>
+      </div>
+
+      <!-- Marker panel (hidden until data loaded) -->
+      <div class="panel" id="markerPanel" style="display:none">
+        <div class="panel-title" style="margin-bottom:8px">Markers</div>
+        <div class="mk-slots-row">
+          <button class="mk-slot-btn" id="mk-btn-0" onclick="mkToggle(0)"><span class="mk-dot" style="background:#ffcc44"></span>M1</button>
+          <button class="mk-slot-btn" id="mk-btn-1" onclick="mkToggle(1)"><span class="mk-dot" style="background:#44b8ff"></span>M2</button>
+          <button class="mk-slot-btn" id="mk-btn-2" onclick="mkToggle(2)"><span class="mk-dot" style="background:#ff6688"></span>M3</button>
+          <button class="mk-slot-btn" id="mk-btn-3" onclick="mkToggle(3)"><span class="mk-dot" style="background:#44ddaa"></span>M4</button>
+        </div>
+        <div class="mk-delta-row">
+          <label class="mk-chk-lbl">
+            <input type="checkbox" id="mkDeltaChk" onchange="mkUpdateDelta()">
+            Δ Delta
+          </label>
+          <select id="mkDeltaRef" class="mk-delta-sel form-select" onchange="mkRefreshAll()" disabled>
+            <option value="0">vs M1</option><option value="1">vs M2</option>
+            <option value="2">vs M3</option><option value="3">vs M4</option>
+          </select>
+        </div>
+        <div id="mkReadings" class="mk-readings"></div>
+        <div id="mkHint" class="mk-hint"></div>
+      </div>
+
+      <!-- Export CSV panel (hidden until data loaded) -->
+      <div class="panel" id="exportPanel" style="display:none">
+        <div class="panel-title" style="margin-bottom:8px">Export CSV</div>
+        <div class="export-row">
+          <div>
+            <div class="form-label">Start Index</div>
+            <input type="number" id="csvStart" class="form-input" value="0" min="0" placeholder="0">
+          </div>
+          <div>
+            <div class="form-label">End Index</div>
+            <input type="number" id="csvEnd" class="form-input" value="" placeholder="(all)">
+          </div>
+        </div>
+        <button class="btn-export" id="exportBtn" onclick="exportCSV()">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+          </svg>
+          Download  i,q  CSV
+        </button>
+        <div class="export-info" id="exportInfo"></div>
+      </div>
+
+    </div><!-- /sidebar -->
+
+    <!-- ── RIGHT PLOT AREA ───────────────────────────── -->
+    <div class="plot-area">
+
+      <!-- Drop zone (shown before analyze) -->
+      <div class="drop-zone" id="dropZone" onclick="document.getElementById('fileInput').click()">
+        <div class="dz-icon-wrap">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#6a9048" stroke-width="1.8">
+            <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+          </svg>
+        </div>
+        <div class="dz-title">Drop IQ file here or use the upload panel</div>
+        <div class="dz-sub">Supports Hex Text (0x####) · CF32 · CF64 · CS16 · CS8 · CU8 · 32-bit word .bin (Q low / I high) · Signal Hound (drop .iq + .xml together)</div>
+      </div>
+
+      <!-- Plot container (shown after analyze) -->
+      <div class="plot-container" id="plotContainer" style="display:none">
+
+        <!-- Plot type dropdown -->
+        <div class="plot-selector-row">
+          <span class="plot-selector-label">Plot Type</span>
+          <select class="plot-type-select" id="plotTypeSelect" onchange="switchPlot(this.value)">
+            <option value="abs">📈  Magnitude  |I + jQ|</option>
+            <option value="iq">〰  Real (I) &amp; Imaginary (Q)</option>
+            <option value="spectrum">📡  Spectrum Analyzer — PSD</option>
+            <option value="phase">🔄  Instantaneous Phase</option>
+            <option value="const">⊙  IQ Constellation</option>
+            <option value="symfft">░  Symbol FFT — single OFDM symbol</option>
+          </select>
+        </div>
+
+        <!-- Plots grid — single active plot fills full width -->
+        <div class="plots-grid cols-1" id="plotsGrid">
+
+          <!-- Magnitude -->
+          <div class="plot-card" id="cardAbs">
+            <div class="plot-card-header">
+              <span class="plot-card-title"><span class="tdot" style="background:#4a9eff"></span>Magnitude |I + jQ|</span>
+            </div>
+            <div class="plot-body"><div class="plotly-chart" id="plotAbs"></div></div>
+          </div>
+
+          <!-- Real / Imag -->
+          <div class="plot-card" id="cardIQ">
+            <div class="plot-card-header">
+              <span class="plot-card-title"><span class="tdot" style="background:#48d068"></span>Real (I) &amp; Imaginary (Q)</span>
+              <div class="plot-card-controls">
+                <label>Show</label>
+                <select id="riqShow" onchange="updateTimePlots()">
+                  <option value="both">I &amp; Q</option>
+                  <option value="I">I only</option>
+                  <option value="Q">Q only</option>
+                </select>
+              </div>
+            </div>
+            <div class="plot-body"><div class="plotly-chart" id="plotIQ"></div></div>
+          </div>
+
+          <!-- Spectrum -->
+          <div class="plot-card" id="cardSpectrum">
+            <div class="plot-card-header">
+              <span class="plot-card-title"><span class="tdot" style="background:#c87eff"></span>Spectrum Analyzer — PSD</span>
+              <div class="plot-card-controls">
+                <label>RBW (Hz)</label>
+                <input id="rbwInput" type="text" value="" placeholder="auto"
+                  title="Resolution Bandwidth in Hz. FFT size = Fs ÷ RBW, snapped to nearest power of 2."
+                  style="width:72px;padding:2px 5px;border-radius:5px;border:1px solid #bbc9a8;
+                         background:#f0f4e8;font-size:11px;font-family:inherit;text-align:right"
+                  onchange="updateSpectrum()" onkeydown="if(event.key==='Enter')updateSpectrum()">
+                <label>Win</label>
+                <select id="fftWindow" onchange="updateSpectrum()">
+                  <option value="hann" selected>Hann</option><option value="hamming">Hamming</option>
+                  <option value="blackman">Blackman</option><option value="flat_top">Flat Top</option>
+                  <option value="rect">Rect</option>
+                </select>
+                <label>Scale</label>
+                <select id="specScale" onchange="updateSpectrum()">
+                  <option value="dBFS">dBFS</option>
+                  <option value="dBm" selected>dBm/Hz</option><option value="linear">Linear</option>
+                </select>
+                <label>Gain (dB)</label>
+                <input id="specGain" type="text" value="0" placeholder="0"
+                  title="Front-end/LNA gain applied before capture, in dB. Subtracted from the displayed levels so the plot shows the actual signal level at the input."
+                  style="width:56px;padding:2px 5px;border-radius:5px;border:1px solid #bbc9a8;
+                         background:#f0f4e8;font-size:11px;font-family:inherit;text-align:right"
+                  onchange="updateSpectrum()" onkeydown="if(event.key==='Enter')updateSpectrum()">
+                <label style="display:flex;align-items:center;gap:4px;cursor:pointer">
+                  <input type="checkbox" id="specFftShift" checked onchange="updateSpectrum()"
+                    title="Center DC (0 Hz) in the middle of the axis. Unchecked shows raw FFT bin order: 0 … Fs."
+                    style="accent-color:#5aab28;width:12px;height:12px;cursor:pointer">
+                  Shift
+                </label>
+              </div>
+            </div>
+            <div class="plot-body"><div class="spectrum-chart" id="plotSpectrum"></div></div>
+            <div class="window-info" id="windowInfo"></div>
+          </div>
+
+          <!-- Phase -->
+          <div class="plot-card" id="cardPhase">
+            <div class="plot-card-header">
+              <span class="plot-card-title"><span class="tdot" style="background:#ffaa40"></span>Instantaneous Phase</span>
+            </div>
+            <div class="plot-body"><div class="plotly-chart" id="plotPhase"></div></div>
+          </div>
+
+          <!-- Constellation -->
+          <div class="plot-card" id="cardConst">
+            <div class="plot-card-header">
+              <span class="plot-card-title"><span class="tdot" style="background:#40d4e8"></span>IQ Constellation</span>
+              <div class="plot-card-controls">
+                <label>Points</label>
+                <select id="constMax" onchange="updateConstellation()">
+                  <option value="2000">2K</option><option value="5000" selected>5K</option>
+                  <option value="10000">10K</option><option value="50000">50K</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Demod controls: own row, wraps instead of being clipped -->
+            <div class="const-ctrl-bar">
+              <span class="ccb-tag">Demod</span>
+              <div class="ccb-group">
+                <label for="constMode">Mode</label>
+                <select id="constMode" onchange="updateConstellation()"
+                  title="Raw IQ plots the time samples directly. OFDM subcarrier removes the cyclic prefix, takes a per-symbol FFT (fftshift) and plots one subcarrier across all symbols.">
+                  <option value="ofdm" selected>OFDM subcarrier</option>
+                  <option value="raw">Raw IQ</option>
+                </select>
+              </div>
+              <div class="ccb-group">
+                <label for="constCP">CP</label>
+                <input id="constCP" type="number" value="8" min="0" step="1"
+                  title="Cyclic prefix length in samples, discarded at the start of every symbol. Symbol length = CP + FFT (8 + 64 = 72)."
+                  onchange="updateConstellation()" onkeydown="if(event.key==='Enter')updateConstellation()">
+              </div>
+              <div class="ccb-group">
+                <label for="constNfft">FFT</label>
+                <input id="constNfft" type="number" value="64" min="2" step="1"
+                  title="FFT size per OFDM symbol. Must be a power of 2."
+                  onchange="updateConstellation()" onkeydown="if(event.key==='Enter')updateConstellation()">
+              </div>
+              <div class="ccb-group">
+                <label for="constSubch">Subchannel</label>
+                <input id="constSubch" type="number" value="29" min="1" step="1"
+                  title="Subcarrier index to plot, 1 &ndash; FFT size, counted on the fftshifted spectrum (1 = most negative, FFT/2+1 = DC)."
+                  onchange="updateConstellation()" onkeydown="if(event.key==='Enter')updateConstellation()">
+                <span class="ccb-hint" id="constSubchHint">of 64</span>
+              </div>
+            </div>
+
+            <div class="plot-body"><div class="plotly-chart" id="plotConst"></div></div>
+            <div class="window-info" id="constInfo"></div>
+          </div>
+
+          <!-- Symbol FFT -->
+          <div class="plot-card" id="cardSymFFT">
+            <div class="plot-card-header">
+              <span class="plot-card-title"><span class="tdot" style="background:#ffd24a"></span>Symbol FFT &mdash; single OFDM symbol</span>
+              <div class="plot-card-controls">
+                <label>Show</label>
+                <select id="symShow" onchange="updateSymbolFFT()">
+                  <option value="magdb" selected>Magnitude (dB)</option>
+                  <option value="mag">Magnitude</option>
+                  <option value="real">Real</option>
+                  <option value="imag">Imaginary</option>
+                  <option value="reim">Real &amp; Imag</option>
+                  <option value="phase">Phase (&deg;)</option>
+                </select>
+                <label>X</label>
+                <select id="symXMode" onchange="updateSymbolFFT()" style="min-width:96px">
+                  <option value="sub" selected>Subcarrier 1&hellip;N</option>
+                  <option value="off">Offset &minus;N/2&hellip;N/2&minus;1</option>
+                  <option value="freq">Frequency</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Demod controls: own row, wraps instead of being clipped -->
+            <div class="const-ctrl-bar">
+              <span class="ccb-tag">Symbol</span>
+              <div class="ccb-group">
+                <label for="symOffset">Offset</label>
+                <input id="symOffset" type="number" value="8" min="0" step="1"
+                  title="Start of the FFT window, in samples from the beginning of the Sample Range. MATLAB: fft(RxSig((Offset+1):(Offset+NFFT))). For the first symbol this is just the CP length."
+                  onchange="updateSymbolFFT()" onkeydown="if(event.key==='Enter')updateSymbolFFT()">
+                <span class="ccb-hint" id="symOffsetHint">samples</span>
+              </div>
+              <div class="ccb-group">
+                <button class="ccb-btn" onclick="symStep(-1)" title="Back one symbol (Offset &minus; CP &minus; FFT)">&#9664; Prev</button>
+                <button class="ccb-btn" onclick="symStep(1)"  title="Forward one symbol (Offset + CP + FFT)">Next &#9654;</button>
+                <button class="ccb-btn" onclick="symFirst()"  title="Jump to the first symbol: Offset = CP">&#8635; First</button>
+              </div>
+              <div class="ccb-sep"></div>
+              <div class="ccb-group">
+                <label for="symCP">CP</label>
+                <input id="symCP" type="number" value="8" min="0" step="1"
+                  title="Cyclic prefix length. Sets the Prev/Next step (CP + FFT) and the First-symbol offset."
+                  onchange="updateSymbolFFT()" onkeydown="if(event.key==='Enter')updateSymbolFFT()">
+              </div>
+              <div class="ccb-group">
+                <label for="symNfft">FFT</label>
+                <input id="symNfft" type="number" value="64" min="2" step="1"
+                  title="FFT size. Must be a power of 2."
+                  onchange="updateSymbolFFT()" onkeydown="if(event.key==='Enter')updateSymbolFFT()">
+              </div>
+              <div class="ccb-group">
+                <label style="display:flex;align-items:center;gap:5px;cursor:pointer">
+                  <input type="checkbox" id="symMarkSubch" checked onchange="updateSymbolFFT()"
+                    title="Draw a vertical line at the subchannel currently selected on the IQ Constellation card."
+                    style="accent-color:#5aab28;width:12px;height:12px;cursor:pointer">
+                  Mark subchannel
+                </label>
+              </div>
+            </div>
+
+            <div class="plot-body"><div class="plotly-chart" id="plotSymFFT"></div></div>
+            <div class="window-info" id="symInfo"></div>
+          </div>
+
+        </div><!-- /plots-grid -->
+      </div><!-- /plot-container -->
+
+    </div><!-- /plot-area -->
+  </div><!-- /main-layout -->
+</div><!-- /app-card -->
+
+<!-- ── Info toast ──────────────────────────────────────────────────── -->
+<div id="infoToast">
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0">
+    <circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><circle cx="12" cy="8" r="0.8" fill="currentColor"/>
+  </svg>
+  <span id="infoToastMsg"></span>
+</div>
+
+<!-- ── Error modal ─────────────────────────────────────────────────── -->
+<div id="errOverlay" style="display:none" onclick="if(event.target===this)closeErrModal()">
+  <div id="errModal">
+    <div id="errIcon">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><circle cx="12" cy="16" r="0.8" fill="currentColor"/>
+      </svg>
+    </div>
+    <div id="errBody">
+      <div id="errTitle">Error</div>
+      <div id="errMsg"></div>
+    </div>
+    <button id="errClose" onclick="closeErrModal()">OK</button>
+  </div>
+</div>
+
+<script>
+// ── Global state ─────────────────────────────────────────────────────────────
+let gI = null, gQ = null, gIorig = null, gQorig = null, gFs = 1e6, gFc = 0;
+let gParseFmt = null; // format actually used to parse the currently-loaded data (independent of later dropdown changes)
+// Formats whose samples are raw int16 counts stored normalised (÷32768): plots, stats and
+// CSV export multiply back by 32768 so they read in the original integer LSBs.
+const INT16_LSB_FMTS = new Set(['hex16','iq32']);
+// Friendly names for the status line after Analyze
+const FMT_LABELS = { iq32: '32-bit word .bin, Q low / I high' };
+// ── Marker state ──────────────────────────────────────────────────────────────
+const MK_COLORS = ['#ffcc44','#44b8ff','#ff6688','#44ddaa'];
+const MK_PIDS   = {abs:'plotAbs',iq:'plotIQ',spectrum:'plotSpectrum',phase:'plotPhase',const:'plotConst',
+                   symfft:'plotSymFFT'};
+const MK_KEYS   = Object.keys(MK_PIDS);
+const mkSlots   = {};
+MK_KEYS.forEach(k => {
+  mkSlots[k] = [0,1,2,3].map(i => ({idx:i, enabled:false, placed:false, x:null, y:null}));
+});
+let mkActive    = null;   // {plotKey, idx} – the slot currently awaiting placement
+let mkDelta     = false;
+let mkDeltaRef  = 0;      // index 0-3
+const mkRegs    = new Set(); // plot div IDs that already have plotly_click registered
+
+// First sample index of the loaded range within the source file (null once resampled,
+// since resampling breaks the 1:1 mapping back to original file indices)
+let gRangeStart = 0;
+
+// ── Trace slots (6) with hold ─────────────────────────────────────────────────
+// Slot `trActive` is the "live" trace: its data is gI/gQ (so swap I/Q etc. still apply).
+// A held slot keeps its own snapshot (I,Q,fs,fc,fmt) and is drawn behind/over new loads.
+const TR_COLORS = ['#4a9eff','#ff9f40','#48d068','#ff5c8a','#c87eff','#f0e050'];
+const TR_N = 6;
+const trSlots = Array.from({length: TR_N}, () => ({has:false, hold:false, I:null, Q:null, fs:1e6, fc:0, fmt:null, rs:0, name:''}));
+let trActive = 0;     // slot that holds the live (gI/gQ) data
+let trTarget = 0;     // slot the next Analyze will load into (before hold-skipping)
+
+function trSets() {
+  const out = [];
+  trSlots.forEach((s, i) => {
+    if (!s.has) return;
+    if (i === trActive) { if (gI) out.push({i, I:gI, Q:gQ, fs:gFs, fc:gFc, fmt:gParseFmt, name:s.name}); }
+    else if (s.hold) out.push({i, I:s.I, Q:s.Q, fs:s.fs, fc:s.fc, fmt:s.fmt, name:s.name});
+  });
+  return out;
+}
+function trShortName(s) { return s.name || ('Trace ' + (s.i + 1)); }
+
+// Pick the slot for a new load: the target if not held, else the next non-held slot.
+function trPickSlot() {
+  for (let k = 0; k < TR_N; k++) {
+    const i = (trTarget + k) % TR_N;
+    if (!trSlots[i].hold) return i;
+  }
+  return -1;
+}
+function trSaveLive(s) { s.I = gI; s.Q = gQ; s.fs = gFs; s.fc = gFc; s.fmt = gParseFmt; s.rs = gRangeStart; }
+// Before a new load overwrites gI/gQ/gFs/..., freeze the live trace into its slot if it is held.
+function trSnapshotHeld() {
+  const s = trSlots[trActive];
+  if (s.has && s.hold && gI) trSaveLive(s);
+}
+// After a successful load into `slot`: it becomes the live trace; an un-held old live trace is dropped.
+function trCommit(slot, name) {
+  const prev = trActive;
+  if (prev !== slot && !trSlots[prev].hold) { const p = trSlots[prev]; p.has = false; p.I = p.Q = null; p.name = ''; }
+  const s = trSlots[slot];
+  s.has = true; s.name = name;
+  trActive = slot; trTarget = slot;
+  trRender();
+}
+
+function trToggleHold(i, on) {
+  const s = trSlots[i];
+  s.hold = on;
+  if (on && i === trActive && gI) trSaveLive(s);
+  if (!on && i !== trActive) { s.has = false; s.I = s.Q = null; s.name = ''; }
+  trRender(); renderVisible();
+}
+function trClear(i) {
+  const s = trSlots[i];
+  if (i === trActive) { gI = gQ = gIorig = gQorig = null; gParseFmt = null; }
+  s.has = false; s.hold = false; s.I = s.Q = null; s.name = '';
+  if (i === trActive) {
+    const nxt = trSlots.findIndex(x => x.has && x.hold);
+    if (nxt >= 0) { const h = trSlots[nxt]; trActive = nxt; gI = h.I; gQ = h.Q; gIorig = gI; gQorig = gQ;
+      gFs = h.fs; gFc = h.fc; gParseFmt = h.fmt; gRangeStart = h.rs; showStats(); }
+  }
+  trTarget = i;
+  trRender(); if (gI) renderVisible(); else { document.getElementById('plotContainer').style.display='none'; document.getElementById('dropZone').style.display='flex'; }
+}
+function trSelectTarget(i) { trTarget = i; trRender(); showToast(`Next file loads into trace ${i+1}` + (trSlots[i].hold ? ' (held - will skip to next free)' : '')); }
+function trRender() {
+  const box = document.getElementById('traceRows');
+  if (!box) return;
+  box.innerHTML = trSlots.map((s, i) => {
+    const cls = 'tr-row' + (i === trActive && s.has ? ' tr-live' : '') + (!s.has ? ' tr-empty' : '');
+    const tgt = i === trTarget ? ' ▸' : '';
+    const label = s.has ? s.name : '(empty)';
+    return `<div class="${cls}">
+      <span class="tr-sw" style="background:${TR_COLORS[i]}"></span>
+      <span class="tr-name" title="${label.replace(/"/g,'&quot;')}" onclick="trSelectTarget(${i})">T${i+1}${tgt} <small>${label.replace(/</g,'&lt;')}</small></span>
+      <label class="tr-hold"><input type="checkbox" ${s.hold?'checked':''} ${s.has?'':'disabled'} onchange="trToggleHold(${i}, this.checked)">Hold</label>
+      <span class="tr-x" title="Clear trace" onclick="trClear(${i})">✕</span>
+    </div>`;
+  }).join('');
+}
+
+// Currently displayed plot key
+let activePlot = 'abs';
+
+// Remembered x-axis sample-index range for time-domain plots (null = full range)
+let tdXRange = null;
+
+const PLOTS = {
+  abs:      { cardId:'cardAbs',      render:()=>updateTimePlots()     },
+  iq:       { cardId:'cardIQ',       render:()=>updateTimePlots()     },
+  spectrum: { cardId:'cardSpectrum', render:()=>updateSpectrum()      },
+  phase:    { cardId:'cardPhase',    render:()=>updatePhase()         },
+  const:    { cardId:'cardConst',    render:()=>updateConstellation() },
+  symfft:   { cardId:'cardSymFFT',   render:()=>updateSymbolFFT()     },
+};
+const TD_PLOTS = new Set(['abs','iq']); // share x-axis range memory
+
+// ── Plotly dark theme for plot cards ─────────────────────────────────────────
+const PLOT_BG  = '#111a0c';
+const PAPER_BG = '#111a0c';
+const GRID_CLR = '#1e2a14';
+const ZERO_CLR = '#2a3c1c';
+const AXIS_CLR = '#4a6838';
+const COLORS = {
+  abs:   '#4a9eff',
+  real:  '#48d068',
+  imag:  '#ff6060',
+  phase: '#ffaa40',
+  spec:  '#a0d0ff',
+  peak:  '#c87eff',
+  sym:   '#ffd24a',
+};
+
+const baseLayout = {
+  paper_bgcolor: PAPER_BG,
+  plot_bgcolor:  PLOT_BG,
+  font: { color: AXIS_CLR, size: 10, family: 'Sora, Segoe UI, sans-serif' },
+  margin: { l: 52, r: 14, t: 10, b: 40 },
+  xaxis: { gridcolor: GRID_CLR, linecolor: ZERO_CLR, zerolinecolor: ZERO_CLR,
+           tickfont: { size: 9, color: AXIS_CLR }, gridwidth: 1 },
+  yaxis: { gridcolor: GRID_CLR, linecolor: ZERO_CLR, zerolinecolor: ZERO_CLR,
+           tickfont: { size: 9, color: AXIS_CLR }, gridwidth: 1 },
+  legend: { bgcolor: '#1a2812', bordercolor: '#2e4020', borderwidth: 1,
+            font: { size: 9, color: AXIS_CLR } },
+  hovermode: 'x unified',
+  hoverlabel: { bgcolor: '#1e3012', bordercolor: '#5a8040', font: { color: '#c0e8a0', size: 10 } },
+};
+const plotCfg = { responsive:true, displayModeBar:true, displaylogo:false,
+  modeBarButtonsToRemove:['toImage','sendDataToCloud'] };
+
+// ── File handling ─────────────────────────────────────────────────────────────
+document.getElementById('fileInput').addEventListener('change', e => {
+  onFilesSelected(e.target.files);
+});
+const uploadBox = document.getElementById('uploadBox');
+const dropZoneEl = document.getElementById('dropZone');
+[uploadBox, dropZoneEl].forEach(el => {
+  el.addEventListener('dragover',  e => { e.preventDefault(); el.classList.add('drag-over'); });
+  el.addEventListener('dragleave', ()  => el.classList.remove('drag-over'));
+  el.addEventListener('drop', e => {
+    e.preventDefault(); el.classList.remove('drag-over');
+    onFilesSelected(e.dataTransfer.files);
+  });
+});
+
+// Signal Hound Spike captures are two files (a binary .iq and a metadata .xml sidecar
+// with the same base name) - selecting/dropping just the .iq alone has no sample rate or
+// center frequency anywhere in it, so this app can only support that format when both are
+// handed over together. Any other selection (one file, or an unrelated group of files)
+// falls back to the existing single-file flow via onFileSelected(), unchanged.
+function onFilesSelected(fileList) {
+  const files = Array.from(fileList || []);
+  if (files.length === 0) return;
+
+  const xmlFiles = files.filter(f => f.name.toLowerCase().endsWith('.xml'));
+  const otherFiles = files.filter(f => !f.name.toLowerCase().endsWith('.xml'));
+
+  if (files.length >= 2 && xmlFiles.length === 1 && otherFiles.length === 1) {
+    onFileSelected(otherFiles[0]);
+    document.getElementById('fileInput')._xmlFile = xmlFiles[0];
+    document.getElementById('dataFormat').value = 'shiq';
+    saveConfig();
+    document.getElementById('fileName').textContent = `${otherFiles[0].name}  +  ${xmlFiles[0].name}`;
+    return;
+  }
+
+  if (files.length > 1) {
+    showToast(`Multiple files selected - using "${files[0].name}". For Signal Hound, select exactly its .iq and matching .xml together.`);
+  }
+  onFileSelected(files[0]);
+}
+
+// ── Persist last-used config across page loads ────────────────────────────────
+const CONFIG_STORAGE_KEY = 'iqAnalyzerConfig';
+// NOTE: sampleStart/sampleEnd (Sample Range) and csvStart/csvEnd (Export CSV range) are
+// deliberately NOT persisted — they're an index range specific to whatever file is loaded,
+// not a general preference. Carrying a leftover start index over to a different/reloaded
+// file would silently truncate it (e.g. dropping sample 0), which is exactly the bug this
+// note is here to prevent regressing.
+const PERSIST_FIELD_IDS = ['dataFormat','sampleRate','centerFreq','swapIQ','asrEnable','asrBits','specFftShift','specGain','resampleEnable','resampleRate'];
+
+function saveConfig() {
+  try {
+    const cfg = {};
+    PERSIST_FIELD_IDS.forEach(id => {
+      const el = document.getElementById(id);
+      cfg[id] = el.type === 'checkbox' ? el.checked : el.value;
+    });
+    localStorage.setItem(CONFIG_STORAGE_KEY, JSON.stringify(cfg));
+  } catch (e) { /* localStorage unavailable — ignore */ }
+}
+
+function loadConfig() {
+  try {
+    const raw = localStorage.getItem(CONFIG_STORAGE_KEY);
+    if (!raw) return;
+    const cfg = JSON.parse(raw);
+    PERSIST_FIELD_IDS.forEach(id => {
+      if (!(id in cfg)) return;
+      const el = document.getElementById(id);
+      if (el.type === 'checkbox') el.checked = cfg[id];
+      else el.value = cfg[id];
+    });
+    toggleASR();      // sync ASR bits field visibility with the restored checkbox state
+    toggleResample(); // sync resample rate field visibility with the restored checkbox state
+  } catch (e) { /* corrupt/unavailable storage — fall back to HTML defaults */ }
+}
+
+PERSIST_FIELD_IDS.forEach(id => {
+  document.getElementById(id).addEventListener('change', saveConfig);
+});
+loadConfig();
+
+trRender();
+
+// Remember which format was actually used per file extension, so re-loading a file of the
+// same type recalls your last choice instead of snapping back to the hardcoded default below.
+const EXT_FORMAT_STORAGE_KEY = 'iqAnalyzerExtFormats';
+function getExtFormat(ext) {
+  try { return (JSON.parse(localStorage.getItem(EXT_FORMAT_STORAGE_KEY)) || {})[ext] || null; }
+  catch (e) { return null; }
+}
+function saveExtFormat(ext, fmt) {
+  try {
+    const map = JSON.parse(localStorage.getItem(EXT_FORMAT_STORAGE_KEY)) || {};
+    map[ext] = fmt;
+    localStorage.setItem(EXT_FORMAT_STORAGE_KEY, JSON.stringify(map));
+  } catch (e) { /* localStorage unavailable — ignore */ }
+}
+document.getElementById('dataFormat').addEventListener('change', () => {
+  const file = document.getElementById('fileInput')._file;
+  if (!file) return;
+  const ext = file.name.toLowerCase().split('.').pop();
+  saveExtFormat(ext, document.getElementById('dataFormat').value);
+});
+
+function onFileSelected(file) {
+  document.getElementById('fileName').textContent = file.name;
+  document.getElementById('analyzeBtn').disabled = false;
+  setStatus(`Ready: ${file.name} (${fmtSize(file.size)})`, 'info');
+  const ext = file.name.toLowerCase().split('.').pop();
+  const fmtMap = { cf32:'float32',fc32:'float32',cs16:'int16',sc16:'int16',
+                   cs8:'int8',sc8:'int8',cu8:'uint8',iq:'float32',
+                   txt:'hex16',hex:'hex16',dat:'hex16',mat:'mat',csv:'csv',
+                   bin:'iq32' };
+  const remembered = getExtFormat(ext);
+  if (remembered) { document.getElementById('dataFormat').value = remembered; saveConfig(); }
+  else if (fmtMap[ext]) { document.getElementById('dataFormat').value = fmtMap[ext]; saveConfig(); }
+  else file.slice(0,32).text().then(s => {
+    if (/0x[0-9a-fA-F]{1,4}/.test(s)) { document.getElementById('dataFormat').value = 'hex16'; saveConfig(); }
+  });
+  document.getElementById('fileInput')._file = file;
+  document.getElementById('fileInput')._xmlFile = null; // clear any Signal Hound companion from a previous selection
+
+  // A range picked for a previous file (Sample Range at analyze-time, or the Export CSV
+  // range) has no business silently clipping a newly loaded file — reset both to "full range".
+  document.getElementById('sampleStart').value = '0';
+  document.getElementById('sampleEnd').value   = '';
+  document.getElementById('csvStart').value    = '0';
+  document.getElementById('csvEnd').value      = '';
+}
+
+// ── MAT-Level 5 parser ────────────────────────────────────────────────────────
+function matReadTag(dv, off, le) {
+  const w = dv.getUint32(off, le);
+  if (w >>> 16) { // small data element: upper 16 = size, lower 16 = type
+    return { type: w & 0xFFFF, size: w >>> 16, dataOff: off + 4, next: off + 8 };
+  }
+  const sz = dv.getUint32(off + 4, le);
+  return { type: w, size: sz, dataOff: off + 8, next: off + 8 + sz + (sz % 8 ? 8 - sz % 8 : 0) };
+}
+
+function matReadNums(dv, off, n, type, le) {
+  const r = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    switch (type) {
+      case  9: r[i] = dv.getFloat64(off + i*8, le); break;
+      case  7: r[i] = dv.getFloat32(off + i*4, le); break;
+      case  5: r[i] = dv.getInt32(off + i*4, le);   break;
+      case  6: r[i] = dv.getUint32(off + i*4, le);  break;
+      case  3: r[i] = dv.getInt16(off + i*2, le);   break;
+      case  4: r[i] = dv.getUint16(off + i*2, le);  break;
+      case  1: r[i] = dv.getInt8(off + i);           break;
+      case  2: r[i] = dv.getUint8(off + i);          break;
+      // int64/uint64 — read as two 32-bit halves, combine as float64
+      case 12: { const lo=dv.getUint32(off+i*8,le), hi=dv.getInt32(off+i*8+4,le); r[i]=hi*4294967296+lo; break; }
+      case 13: { const lo=dv.getUint32(off+i*8,le), hi=dv.getUint32(off+i*8+4,le); r[i]=hi*4294967296+lo; break; }
+      default: throw new Error(`MAT: unsupported numeric type ${type}`);
+    }
+  }
+  return r;
+}
+
+function matParseMatrix(dv, off, le) {
+  // Array Flags (miUINT32 x2)
+  const ft = matReadTag(dv, off, le);
+  const f0 = dv.getUint32(ft.dataOff, le);
+  const isComplex = (f0 >> 11) & 1;
+  off = ft.next;
+
+  // Dimensions (miINT32)
+  const dt = matReadTag(dv, off, le);
+  let totalN = 1;
+  for (let i = 0; i < dt.size / 4; i++) totalN *= dv.getInt32(dt.dataOff + i*4, le);
+  off = dt.next;
+
+  // Variable name (miINT8)
+  const nt = matReadTag(dv, off, le);
+  let name = '';
+  for (let i = 0; i < nt.size; i++) { const c = dv.getUint8(nt.dataOff + i); if (c) name += String.fromCharCode(c); }
+  off = nt.next;
+
+  // Real part
+  const rt = matReadTag(dv, off, le);
+  const real = matReadNums(dv, rt.dataOff, totalN, rt.type, le);
+  off = rt.next;
+
+  // Imaginary part
+  let imag = null;
+  if (isComplex) {
+    const it = matReadTag(dv, off, le);
+    imag = matReadNums(dv, it.dataOff, totalN, it.type, le);
+  }
+  return { name, n: totalN, isComplex, real, imag };
+}
+
+// Lightweight name-only extraction — reads flags+dims+name, never touches data arrays
+function matExtractName(dv, matOff, le) {
+  let off = matOff;
+  const ft = matReadTag(dv, off, le); off = ft.next; // array flags
+  const dt = matReadTag(dv, off, le); off = dt.next; // dimensions
+  const nt = matReadTag(dv, off, le);                // name
+  let name = '';
+  for (let i = 0; i < nt.size; i++) {
+    const c = dv.getUint8(nt.dataOff + i);
+    if (c) name += String.fromCharCode(c);
+  }
+  return name;
+}
+
+async function parseMatIQ(buf) {
+  const bytes = new Uint8Array(buf);
+
+  // Detect HDF5/v7.3
+  if (bytes[0] === 0x89 && bytes[1] === 0x48 && bytes[2] === 0x44 && bytes[3] === 0x46) {
+    throw new Error('MAT file is v7.3 (HDF5 format). Re-save in MATLAB without -v7.3:\nsave(\'file\',\'Y\')');
+  }
+  const sig = new TextDecoder().decode(bytes.slice(0, 6));
+  if (sig !== 'MATLAB') throw new Error('Not a valid MATLAB Level 5 MAT file.');
+
+  // Auto-detect endianness: probe first element type at offset 128
+  // Valid element types for the first element are 14 (miMATRIX) or 15 (miCOMPRESSED)
+  const view = new DataView(buf);
+  let le;
+  {
+    const tLE = view.getUint32(128, true);
+    const tBE = view.getUint32(128, false);
+    if (tLE === 14 || tLE === 15) le = true;
+    else if (tBE === 14 || tBE === 15) le = false;
+    else {
+      // Fall back to header indicator: 'MI'=LE, 'IM'=BE
+      le = !(bytes[126] === 0x49 && bytes[127] === 0x4D);
+    }
+  }
+
+  let off = 128;
+  const found  = [];
+  const errors = [];
+  let matY     = null; // the Y variable matrix
+  let xDelta   = null; // scalar from XDelta variable
+
+  function decomp(eOff, eSz) {
+    const dec = pako.inflate(new Uint8Array(buf, eOff, eSz));
+    return new DataView(dec.buffer.slice(dec.byteOffset, dec.byteOffset + dec.byteLength));
+  }
+
+  function processElement(dv, matOff) {
+    let name = null;
+    try { name = matExtractName(dv, matOff, le); } catch(e) { errors.push('name: '+e.message); return; }
+    if (!name) return;
+    found.push(name);
+    const nl = name.toLowerCase();
+    if (nl === 'y' && !matY) {
+      try { matY = matParseMatrix(dv, matOff, le); } catch(e) { errors.push('Y parse: '+e.message); }
+    } else if (nl === 'xdelta' && xDelta === null) {
+      try {
+        const m = matParseMatrix(dv, matOff, le);
+        if (m.real && m.real.length > 0) xDelta = m.real[0];
+      } catch(e) { /* skip */ }
+    }
+  }
+
+  while (off + 8 <= buf.byteLength) {
+    const eType = view.getUint32(off, le);
+    const eSize = view.getUint32(off + 4, le);
+    if (eType === 0) break;
+    if (eSize === 0 || off + 8 + eSize > buf.byteLength) { off += 8; continue; }
+    const pad  = eSize % 8 ? 8 - eSize % 8 : 0;
+    const next = off + 8 + eSize + pad;
+
+    if (eType === 15) { // miCOMPRESSED
+      try { processElement(decomp(off + 8, eSize), 8); }
+      catch(e) { errors.push('decomp: ' + e.message); }
+    } else if (eType === 14) { // miMATRIX (uncompressed)
+      processElement(view, off + 8);
+    }
+
+    // stop early once both targets are found
+    if (matY && xDelta !== null) break;
+    off = next;
+  }
+
+  if (matY) return { y: matY, xDelta };
+
+  // Diagnostics for failure
+  const b0 = view.getUint32(128, true).toString(16).padStart(8,'0');
+  const b1 = view.getUint32(128, false).toString(16).padStart(8,'0');
+  let msg = 'Variable "Y"/"y" not found in MAT file.';
+  if (found.length)  msg += `\nVariables found: ${found.map(n => `"${n}"`).join(', ')}`;
+  else               msg += `\nNo variables parsed. First element (LE=${b0} BE=${b1}), endian used: ${le?'LE':'BE'}`;
+  if (errors.length) msg += `\nErrors: ${errors.slice(0, 3).join(' | ')}`;
+  throw new Error(msg);
+}
+
+// ── Analyze ───────────────────────────────────────────────────────────────────
+async function analyze() {
+  const fileInput = document.getElementById('fileInput');
+  const file = fileInput._file || (fileInput.files && fileInput.files[0]);
+  if (!file) { showError('No file selected. Please choose a file first.', 'No File'); return; }
+
+  const trSlot = trPickSlot();
+  if (trSlot < 0) { showError('All 6 traces are on Hold. Untick Hold on (or clear) one trace to load a new file.', 'No Free Trace'); return; }
+  trSnapshotHeld(); // freeze the live trace (if held) before gI/gQ/gFs/gFc/gParseFmt are overwritten
+
+  const fmt = document.getElementById('dataFormat').value;
+  gFs = parseScientific(document.getElementById('sampleRate').value);
+  gFc = parseScientific(document.getElementById('centerFreq').value);
+
+  const ext = file.name.toLowerCase().split('.').pop();
+  const isMat = ext === 'mat' || fmt === 'mat';
+  const usesEmbeddedRate = isMat || fmt === 'shiq'; // sample rate/center freq come from the file itself, not the input boxes
+
+  // For formats without their own embedded rate, validate the sample rate box now
+  if (!usesEmbeddedRate && (!gFs || gFs <= 0)) { showError('Sample rate is missing or invalid. Enter a positive value (e.g. 1e6 for 1 MHz).', 'Invalid Sample Rate'); return; }
+
+  setStatus('Reading…', 'info');
+  document.getElementById('analyzeBtn').disabled = true;
+
+  try {
+    let I, Q;
+    if (isMat) {
+      setStatus('Parsing MAT file…', 'info');
+      const result = await parseMatIQ(await file.arrayBuffer());
+      const mat = result.y;
+      // Auto sample rate from XDelta = 1 / Fs  →  Fs = 1 / XDelta
+      if (result.xDelta && result.xDelta > 0) {
+        gFs = 1 / result.xDelta;
+        document.getElementById('sampleRate').value = gFs.toFixed(2);
+        showToast(`Sample rate from XDelta: ${fmtHz(gFs)}`);
+      } else if (!gFs || gFs <= 0) {
+        showError('XDelta not found in MAT file and no sample rate set. Please enter the sample rate manually.', 'Sample Rate Required');
+        return;
+      }
+      I = new Float32Array(mat.real);
+      Q = mat.imag ? new Float32Array(mat.imag) : new Float32Array(mat.n);
+    } else if (fmt === 'shiq') {
+      const xmlFile = fileInput._xmlFile;
+      if (!xmlFile) throw new Error('Signal Hound format needs both the .iq file and its matching .xml metadata file - select or drop them together.');
+      setStatus('Parsing Signal Hound metadata…', 'info');
+      const meta = await parseSignalHoundXML(await xmlFile.text());
+      gFs = meta.sampleRate;
+      gFc = meta.centerFreq;
+      document.getElementById('sampleRate').value = gFs;
+      document.getElementById('centerFreq').value = gFc;
+      let toastMsg = `Signal Hound: Fs=${fmtHz(gFs)}, Fc=${fmtHz(gFc)}`;
+      if (meta.referenceLevel !== null) toastMsg += `, ref level ${meta.referenceLevel} dBm`;
+      showToast(toastMsg);
+      [I,Q] = parseIQ(await file.arrayBuffer(), 'int16');
+      if (meta.sampleCount !== null && meta.sampleCount !== I.length) {
+        console.warn(`Signal Hound: XML SampleCount (${meta.sampleCount}) does not match parsed sample count (${I.length}) from the .iq file.`);
+      }
+    } else if (fmt === 'csv') {
+      [I,Q] = parseCSVPaired(await file.text());
+    } else if (fmt === 'txt_iq') {
+      [I,Q] = parseCSVPaired(await file.text(), /[\s,;]+/);
+    } else if (fmt === 'csv_seq') {
+      [I,Q] = parseCSVSequential(await file.text());
+    } else if (fmt === 'hex16') {
+      [I,Q] = parseHexIQ(await file.text());
+    } else {
+      [I,Q] = parseIQ(await file.arrayBuffer(), fmt);
+    }
+    gParseFmt = isMat ? 'mat' : fmt;
+
+    const start = parseInt(document.getElementById('sampleStart').value) || 0;
+    const endR  = document.getElementById('sampleEnd').value;
+    const end   = endR ? Math.min(parseInt(endR), I.length) : I.length;
+    gIorig = I.slice(start, end); gQorig = Q.slice(start, end);
+    gRangeStart = start;
+
+    // Arithmetic shift right: scale each sample by 1/2^n (equivalent to ASR on integer data)
+    const asrEn = document.getElementById('asrEnable').checked;
+    const asrN  = parseInt(document.getElementById('asrBits').value) || 0;
+    if (asrEn && asrN > 0) {
+      const scale = 1 / Math.pow(2, asrN);
+      for (let i = 0; i < gIorig.length; i++) { gIorig[i] *= scale; gQorig[i] *= scale; }
+    }
+
+    // Resample: updates gFs itself (rather than just gI/gQ) so everything downstream -
+    // plots, stats, export, and a later swapIQ toggle re-deriving gI/gQ from gIorig/gQorig -
+    // stays consistent with the new rate without having to special-case it elsewhere.
+    if (document.getElementById('resampleEnable').checked) {
+      const targetFs = parseScientific(document.getElementById('resampleRate').value);
+      if (!targetFs || targetFs <= 0) {
+        showError('Resample target rate is missing or invalid. Enter a positive value (e.g. 1e6 for 1 MHz).', 'Invalid Resample Rate');
+        return;
+      }
+      const resampled = resampleLinear(gIorig, gQorig, gFs, targetFs);
+      gIorig = resampled.I; gQorig = resampled.Q;
+      gRangeStart = null; // resampled: original file indices no longer line up
+      showToast(`Resampled from ${fmtHz(gFs)} to ${fmtHz(targetFs)} (${gIorig.length.toLocaleString()} samples)`);
+      gFs = targetFs;
+      document.getElementById('sampleRate').value = gFs;
+    }
+
+    applySwap(false); // sets gI/gQ from originals
+
+    if (gI.length === 0) { showError('The selected start/end range contains no samples. Check your index bounds.', 'Empty Range'); return; }
+
+    const label = isMat ? 'MAT/Y (complex single)'
+                : fmt === 'shiq' ? 'Signal Hound (Complex Short)'
+                : (FMT_LABELS[fmt] || fmt);
+    setStatus(`${gI.length.toLocaleString()} samples parsed (${label})`, 'ok');
+    showStats();
+    trCommit(trSlot, file.name);
+    document.getElementById('tracePanel').style.display = '';
+    // keep zoom when superimposing on held traces; reset only for a fresh single trace
+    if (!trSlots.some((s, i) => i !== trSlot && s.has && s.hold)) tdXRange = null;
+    dropZoneEl.style.display = 'none';
+    document.getElementById('plotContainer').style.display = 'flex';
+    document.getElementById('statsPanel').style.display = '';
+    document.getElementById('markerPanel').style.display = '';
+    document.getElementById('exportPanel').style.display = '';
+    document.getElementById('exportInfo').textContent = '';
+    updateExportPlaceholder();
+    // Show whatever plot is currently selected in the dropdown
+    activePlot = document.getElementById('plotTypeSelect').value;
+    refreshLayout();
+    renderVisible();
+
+  } catch (err) {
+    setStatus('Error: ' + err.message, 'err');
+    showError(err.message);
+    console.error(err);
+  }
+  document.getElementById('analyzeBtn').disabled = false;
+}
+
+// ── IQ parsers ────────────────────────────────────────────────────────────────
+function parseIQ(buf, fmt) {
+  let I, Q;
+  switch(fmt) {
+    case 'float32': { const f=new Float32Array(buf),n=Math.floor(f.length/2);
+      I=new Float32Array(n);Q=new Float32Array(n);for(let i=0;i<n;i++){I[i]=f[2*i];Q[i]=f[2*i+1];}break; }
+    case 'float64': { const f=new Float64Array(buf),n=Math.floor(f.length/2);
+      I=new Float64Array(n);Q=new Float64Array(n);for(let i=0;i<n;i++){I[i]=f[2*i];Q[i]=f[2*i+1];}break; }
+    case 'int16': { const f=new Int16Array(buf),n=Math.floor(f.length/2),sc=1/32768;
+      I=new Float32Array(n);Q=new Float32Array(n);for(let i=0;i<n;i++){I[i]=f[2*i]*sc;Q[i]=f[2*i+1]*sc;}break; }
+    case 'int8': { const f=new Int8Array(buf),n=Math.floor(f.length/2),sc=1/128;
+      I=new Float32Array(n);Q=new Float32Array(n);for(let i=0;i<n;i++){I[i]=f[2*i]*sc;Q[i]=f[2*i+1]*sc;}break; }
+    case 'uint8': { const f=new Uint8Array(buf),n=Math.floor(f.length/2);
+      I=new Float32Array(n);Q=new Float32Array(n);for(let i=0;i<n;i++){I[i]=f[2*i]/128-1;Q[i]=f[2*i+1]/128-1;}break; }
+    // 32-bit packed word per sample, little-endian: low half-word = Q, high half-word = I,
+    // each a signed int16. Byte layout per word: [Q_lo][Q_hi][I_lo][I_hi].
+    // Normalised by 1/32768 like CS16/hex so it shares the same int16-LSB display scaling.
+    case 'iq32': {
+      const n = Math.floor(buf.byteLength / 4);
+      if (n < 1) throw new Error('File is shorter than one 32-bit IQ word (4 bytes).');
+      const dv = new DataView(buf), sc = 1/32768;
+      I = new Float32Array(n); Q = new Float32Array(n);
+      for (let k = 0; k < n; k++) {
+        Q[k] = dv.getInt16(k*4,     true) * sc;  // bits 15:0
+        I[k] = dv.getInt16(k*4 + 2, true) * sc;  // bits 31:16
+      }
+      break;
+    }
+    default: throw new Error('Unknown format: '+fmt);
+  }
+  return [I,Q];
+}
+// CSV: one I,Q pair per line  (comma / tab / semicolon / space separated)
+function parseCSVPaired(text, sep = /[\t,;]+/) {
+  const I = [], Q = [];
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line || line.startsWith('#')) continue;          // blank / comment
+    const parts = line.split(sep).map(s => s.trim()).filter(Boolean);
+    if (parts.length < 2) continue;
+    const i = parseFloat(parts[0]), q = parseFloat(parts[1]);
+    if (!isFinite(i) || !isFinite(q)) continue;          // skip header rows
+    I.push(i); Q.push(q);
+  }
+  if (I.length === 0) throw new Error('No valid I,Q pairs found in CSV file.');
+  return [new Float32Array(I), new Float32Array(Q)];
+}
+
+// CSV: alternating lines — odd lines = I, even lines = Q
+// line 1 → I[0], line 2 → Q[0], line 3 → I[1], line 4 → Q[1], …
+function parseCSVSequential(text) {
+  const I = [], Q = [];
+  let idx = 0; // counts valid numeric lines
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line || line.startsWith('#')) continue;
+    const v = parseFloat(line.split(/[\t,;]+/)[0]);
+    if (!isFinite(v)) continue;              // skip header rows
+    if (idx % 2 === 0) I.push(v);           // odd line (0-indexed even) → I
+    else               Q.push(v);           // even line (0-indexed odd)  → Q
+    idx++;
+  }
+  if (I.length === 0) throw new Error('No valid values found in CSV file.');
+  if (I.length !== Q.length) Q.push(0);     // pad if trailing I with no Q
+  return [new Float32Array(I), new Float32Array(Q)];
+}
+
+function parseHexIQ(text) {
+  const re=/0x([0-9a-fA-F]{1,4})|(?<![0-9a-fA-F])([0-9a-fA-F]{4})(?![0-9a-fA-F])/g;
+  const raw=[];let m;
+  while((m=re.exec(text))!==null){const h=m[1]!==undefined?m[1]:m[2];let v=parseInt(h,16);if(v>0x7FFF)v-=0x10000;raw.push(v);}
+  if(raw.length<2) throw new Error('No valid 0x#### hex tokens found');
+  if(raw.length%2!==0) raw.pop();
+  const n=raw.length>>1,sc=1/32768;
+  const I=new Float32Array(n),Q=new Float32Array(n);
+  for(let i=0;i<n;i++){I[i]=raw[2*i]*sc;Q[i]=raw[2*i+1]*sc;}
+  return [I,Q];
+}
+
+// Signal Hound Spike .xml sidecar - <SignalHoundIQFile> with CenterFrequency/SampleRate/
+// DataType (must be "Complex Short" - raw interleaved int16 LE, no header, matching this
+// app's own CS16 parser exactly) plus optional ReferenceLevel/ScaleFactor/DeviceType/
+// SampleCount. ScaleFactor (a linear ADC-counts-to-volts factor Spike reports per capture)
+// is read but deliberately NOT applied to the samples - left as raw int16 counts, same as
+// this app's other CS16 captures, so spectrum/amplitude scaling stays consistent across
+// formats rather than silently changing units for just this one.
+async function parseSignalHoundXML(text) {
+  const doc = new DOMParser().parseFromString(text, 'application/xml');
+  if (doc.querySelector('parsererror')) throw new Error('Could not parse Signal Hound .xml metadata file (malformed XML).');
+
+  const get = tag => {
+    const el = doc.querySelector(tag);
+    const t = el && el.textContent.trim();
+    return t ? t : null;
+  };
+
+  const dataType = get('DataType');
+  if (dataType !== 'Complex Short') {
+    throw new Error(`Unsupported Signal Hound DataType "${dataType}" - only "Complex Short" (16-bit interleaved I/Q) is supported.`);
+  }
+
+  const sampleRate  = parseFloat(get('SampleRate'));
+  const centerFreq  = parseFloat(get('CenterFrequency'));
+  if (!isFinite(sampleRate) || sampleRate <= 0) throw new Error('Signal Hound XML: missing or invalid SampleRate.');
+  if (!isFinite(centerFreq)) throw new Error('Signal Hound XML: missing or invalid CenterFrequency.');
+
+  const referenceLevel = parseFloat(get('ReferenceLevel'));
+  const scaleFactor    = parseFloat(get('ScaleFactor'));
+  const sampleCountRaw = get('SampleCount');
+
+  return {
+    sampleRate, centerFreq,
+    referenceLevel: isFinite(referenceLevel) ? referenceLevel : null,
+    scaleFactor:    isFinite(scaleFactor)    ? scaleFactor    : null,
+    deviceType:     get('DeviceType'),
+    sampleCount:    sampleCountRaw ? parseInt(sampleCountRaw, 10) : null,
+  };
+}
+
+// ── Arithmetic shift right toggle ────────────────────────────────────────────
+function toggleASR() {
+  document.getElementById('asrControls').style.display =
+    document.getElementById('asrEnable').checked ? '' : 'none';
+}
+
+// ── Resample toggle ───────────────────────────────────────────────────────────
+function toggleResample() {
+  document.getElementById('resampleControls').style.display =
+    document.getElementById('resampleEnable').checked ? '' : 'none';
+}
+
+// Simple linear-interpolation resampler - handles both upsampling and downsampling by
+// remapping nOut evenly-spaced output points across the same [0, n-1] input index span
+// (so total duration n/fsIn is preserved as nOut/fsOut) and interpolating I/Q independently
+// between the two nearest input samples. No anti-alias filtering before downsampling -
+// deliberately kept simple for this tool's "quick look at a different rate" use case rather
+// than a full polyphase/FIR decimator; heavy downsampling of a signal with content near
+// Nyquist will alias, same tradeoff as e.g. MATLAB's resample() without extra filter design.
+function resampleLinear(I, Q, fsIn, fsOut) {
+  const n = I.length;
+  if (n < 2 || fsOut === fsIn) return { I: new Float32Array(I), Q: new Float32Array(Q) };
+  const nOut = Math.max(1, Math.round(n * (fsOut / fsIn)));
+  const Iout = new Float32Array(nOut), Qout = new Float32Array(nOut);
+  const step = (n - 1) / Math.max(1, nOut - 1);
+  for (let i = 0; i < nOut; i++) {
+    const pos = i * step;
+    const i0 = Math.floor(pos);
+    const i1 = Math.min(i0 + 1, n - 1);
+    const frac = pos - i0;
+    Iout[i] = I[i0] + (I[i1] - I[i0]) * frac;
+    Qout[i] = Q[i0] + (Q[i1] - Q[i0]) * frac;
+  }
+  return { I: Iout, Q: Qout };
+}
+
+// ── I/Q swap ──────────────────────────────────────────────────────────────────
+function applySwap(rerender = true) {
+  const swap = document.getElementById('swapIQ').checked;
+  gI = swap ? gQorig : gIorig;
+  gQ = swap ? gIorig : gQorig;
+  if (rerender && gI) { showStats(); tdXRange = null; renderVisible(); }
+}
+
+// ── Plot selector ─────────────────────────────────────────────────────────────
+function switchPlot(key) {
+  mkActive = null; // cancel any pending marker placement when switching plots
+  // When leaving a time-domain plot, snapshot the current x-axis range
+  if (TD_PLOTS.has(activePlot) && gI) {
+    const el = document.getElementById(activePlot === 'abs' ? 'plotAbs' : 'plotIQ');
+    const layout = el && el.layout;
+    if (layout && layout.xaxis && layout.xaxis.range) {
+      tdXRange = [...layout.xaxis.range];
+    }
+  }
+  // When switching TO a non-time-domain plot, clear stored range
+  if (!TD_PLOTS.has(key)) tdXRange = null;
+
+  activePlot = key;
+  document.getElementById('plotTypeSelect').value = key;
+  refreshLayout();
+  mkUpdateUI(); // refresh sidebar buttons/readings for the new plot type
+  if (gI) PLOTS[key].render();
+}
+
+// ── Unified marker system ─────────────────────────────────────────────────────
+
+// Toggle slot: disabled→enabled+active, active→keep enabled but cancel placement,
+// enabled+not-active → make active for repositioning
+function mkToggle(idx) {
+  const pk = activePlot;
+  const slot = mkSlots[pk][idx];
+  if (mkActive && mkActive.plotKey === pk && mkActive.idx === idx) {
+    mkActive = null; // cancel placement (marker stays if already placed)
+  } else if (!slot.enabled) {
+    slot.enabled = true;
+    mkActive = { plotKey: pk, idx };
+  } else {
+    mkActive = { plotKey: pk, idx }; // reactivate for repositioning
+  }
+  mkUpdateUI();
+  mkRefreshPlot(pk);
+}
+
+function mkDisable(idx) {
+  const pk = activePlot;
+  const slot = mkSlots[pk][idx];
+  slot.enabled = false; slot.placed = false; slot.x = slot.y = null;
+  if (mkActive && mkActive.plotKey === pk && mkActive.idx === idx) mkActive = null;
+  mkUpdateUI();
+  mkRefreshPlot(pk);
+}
+
+function mkUpdateDelta() {
+  mkDelta = document.getElementById('mkDeltaChk').checked;
+  document.getElementById('mkDeltaRef').disabled = !mkDelta;
+  mkRefreshAll();
+}
+
+function mkRefreshAll() {
+  mkDeltaRef = parseInt(document.getElementById('mkDeltaRef').value);
+  mkRenderReadings(activePlot);
+  mkRefreshPlot(activePlot);
+}
+
+// Return a Plotly scatter trace (symbol only — labels come from mkGetAnnotations)
+function mkGetTrace(plotKey) {
+  const placed = mkSlots[plotKey].filter(s => s.enabled && s.placed);
+  if (!placed.length) return null;
+  return {
+    x: placed.map(s => s.x), y: placed.map(s => s.y),
+    type: 'scatter', mode: 'markers',
+    marker: {
+      symbol: 'square',
+      size: 8,
+      color: 'rgba(0,0,0,0)',
+      line: { color: placed.map(s => MK_COLORS[s.idx]), width: 2 },
+    },
+    showlegend: false, hoverinfo: 'skip', name: 'Markers',
+  };
+}
+
+// Return Plotly layout annotations — MATLAB-style data-cursor boxes
+function mkGetAnnotations(plotKey) {
+  const placed = mkSlots[plotKey].filter(s => s.enabled && s.placed);
+  if (!placed.length) return [];
+  const {xFmt, yFmt, xUnit, yUnit} = mkUnits(plotKey);
+  const refSlot  = mkDelta ? mkSlots[plotKey][mkDeltaRef] : null;
+  const hasRef   = mkDelta && refSlot && refSlot.placed;
+  // Stagger box offsets so overlapping markers don't stack
+  const OFFSETS  = [[55,-55],[55,55],[-75,-55],[-75,55]];
+  return placed.map((s, i) => {
+    const xu = xUnit ? ' '+xUnit : '';
+    const yu = yUnit ? ' '+yUnit : '';
+    let txt = `<b>M${s.idx+1}</b><br>X: ${xFmt(s.x)}${xu}<br>Y: ${yFmt(s.y)}${yu}`;
+    if (hasRef && s.idx !== mkDeltaRef && refSlot.placed) {
+      const dx = s.x - refSlot.x, dy = s.y - refSlot.y;
+      txt += `<br>ΔX: ${dx>=0?'+':''}${xFmt(dx)}${xu}`;
+      txt += `<br>ΔY: ${dy>=0?'+':''}${yFmt(dy)}${yu}`;
+    }
+    const [ax, ay] = OFFSETS[s.idx] || OFFSETS[0];
+    return {
+      x: s.x, y: s.y, xref: 'x', yref: 'y',
+      text: txt,
+      showarrow: true, arrowhead: 0, arrowsize: 1,
+      arrowwidth: 1.2, arrowcolor: MK_COLORS[s.idx],
+      ax, ay,
+      bgcolor: 'rgba(8,16,6,0.88)',
+      bordercolor: MK_COLORS[s.idx],
+      borderwidth: 1.5, borderpad: 6,
+      font: { size: 10, color: MK_COLORS[s.idx], family: 'monospace' },
+      align: 'left',
+      captureevents: false,
+    };
+  });
+}
+
+// Snap spectrum markers to nearest FFT bin after each spectrum compute
+function mkSnapSpectrum(fArr, yData) {
+  mkSlots['spectrum'].forEach(s => {
+    if (!s.placed) return;
+    let bi = 0, bd = Infinity;
+    for (let i = 0; i < fArr.length; i++) {
+      const d = Math.abs(fArr[i] - s.x);
+      if (d < bd) { bd = d; bi = i; }
+    }
+    s.y = yData[bi];
+  });
+}
+
+// Update markers on the plot WITHOUT resetting zoom.
+// Uses relayout (annotations) + restyle/addTraces/deleteTraces instead of Plotly.react.
+function mkRefreshPlot(plotKey) {
+  const pid = MK_PIDS[plotKey];
+  const el  = document.getElementById(pid);
+  if (!el || !el.data) { renderVisible(); return; } // plot not yet initialised
+
+  const mkT    = mkGetTrace(plotKey);
+  const n      = el.data.length;
+  const lastMk = n > 0 && el.data[n - 1].name === 'Markers';
+
+  if (mkT && lastMk) {
+    Plotly.restyle(pid, {
+      x: [mkT.x], y: [mkT.y],
+      'marker.line.color': [mkT.marker.line.color],
+    }, [n - 1]);
+  } else if (mkT && !lastMk) {
+    Plotly.addTraces(pid, mkT);
+  } else if (!mkT && lastMk) {
+    Plotly.deleteTraces(pid, [n - 1]);
+  }
+
+  // relayout only updates annotations — axis ranges are left untouched.
+  // Symbol FFT also carries a non-marker "subch" label annotation, so redraw it fully there.
+  if (plotKey === 'symfft') { updateSymbolFFT(); return; }
+  Plotly.relayout(pid, { annotations: mkGetAnnotations(plotKey) });
+}
+
+// Register plotly_click once per plot div
+function mkRegister(plotKey) {
+  const pid = MK_PIDS[plotKey];
+  if (mkRegs.has(pid)) return;
+  mkRegs.add(pid);
+  document.getElementById(pid).on('plotly_click', function(ev) {
+    if (!mkActive || mkActive.plotKey !== plotKey) return;
+    if (!ev.points || !ev.points.length) return;
+    const pt = ev.points.find(p => p.data && p.data.name !== 'Markers') || ev.points[0];
+    const slot = mkSlots[plotKey][mkActive.idx];
+    slot.x = pt.x; slot.y = pt.y; slot.placed = true;
+    mkActive = null; // auto-exit placement after click
+    mkUpdateUI();
+    mkRefreshPlot(plotKey);
+  });
+}
+
+// Refresh button states, hint text, crosshair cursor, readings
+function mkUpdateUI() {
+  const pk = activePlot;
+  [0,1,2,3].forEach(idx => {
+    const btn = document.getElementById(`mk-btn-${idx}`);
+    const slot = mkSlots[pk][idx];
+    const isAct = !!(mkActive && mkActive.plotKey === pk && mkActive.idx === idx);
+    btn.classList.toggle('mk-enabled', slot.enabled && slot.placed && !isAct);
+    btn.classList.toggle('mk-active', isAct);
+    if (isAct) btn.style.setProperty('--mk-c', MK_COLORS[idx]);
+    else        btn.style.removeProperty('--mk-c');
+  });
+  // Crosshair cursor on the active plot div
+  Object.keys(MK_PIDS).forEach(k => {
+    const el = document.getElementById(MK_PIDS[k]);
+    if (el) el.classList.toggle('mk-xhair', !!(mkActive && mkActive.plotKey === k));
+  });
+  // Hint text
+  const hint = document.getElementById('mkHint');
+  if (hint) hint.textContent = (mkActive && mkActive.plotKey === pk)
+    ? `Click on plot to place M${mkActive.idx + 1}  (or click M${mkActive.idx+1} again to cancel)`
+    : '';
+  mkRenderReadings(pk);
+}
+
+function mkRenderReadings(plotKey) {
+  const div = document.getElementById('mkReadings');
+  if (!div) return;
+  const placed = mkSlots[plotKey].filter(s => s.enabled && s.placed);
+  if (!placed.length) { div.innerHTML = ''; return; }
+
+  const {xHdr, yHdr, xFmt, yFmt} = mkUnits(plotKey);
+  const refSlot = mkDelta ? mkSlots[plotKey][mkDeltaRef] : null;
+  const hasRef  = mkDelta && refSlot && refSlot.placed;
+
+  let html = `<table><thead><tr><th>#</th><th>${xHdr}</th><th>${yHdr}</th></tr></thead><tbody>`;
+  placed.forEach(s => {
+    const c = MK_COLORS[s.idx];
+    html += `<tr>
+      <td class="mk-id" style="color:${c}">M${s.idx+1}
+        <span style="float:right;cursor:pointer;color:#4a3028;font-size:10px" onclick="mkDisable(${s.idx})">✕</span>
+      </td>
+      <td>${xFmt(s.x)}</td><td>${yFmt(s.y)}</td></tr>`;
+    if (hasRef && s.idx !== mkDeltaRef && refSlot.placed) {
+      const dx = s.x - refSlot.x, dy = s.y - refSlot.y;
+      html += `<tr class="mk-drow">
+        <td style="color:${c};opacity:.7">Δ${s.idx+1}</td>
+        <td>${dx >= 0 ? '+' : ''}${xFmt(dx)}</td>
+        <td>${dy >= 0 ? '+' : ''}${yFmt(dy)}</td></tr>`;
+    }
+  });
+  html += '</tbody></table>';
+  div.innerHTML = html;
+}
+
+function mkUnits(plotKey) {
+  const noop = v => v != null ? v.toFixed(3) : '—';
+  switch (plotKey) {
+    case 'abs':
+    case 'iq':   return { xHdr:'Sample', yHdr:'Amp', xUnit:'', yUnit:'',
+                          xFmt: v => Math.round(v).toLocaleString(),
+                          yFmt: v => v != null ? v.toFixed(2) : '—' };
+    case 'spectrum': {
+      const sc = document.getElementById('specScale').value;
+      const fUnit = gFs > 1e6 ? 'MHz' : gFs > 1e3 ? 'kHz' : 'Hz';
+      const yU = sc === 'dBm' ? 'dBm/Hz' : sc === 'dBFS' ? 'dBFS' : '';
+      return { xHdr:`Freq (${fUnit})`, yHdr: yU, xUnit: fUnit, yUnit: yU,
+               xFmt: v => v != null ? v.toFixed(3) : '—',
+               yFmt: v => v != null ? v.toFixed(2) : '—' };
+    }
+    case 'phase': return { xHdr:'Time (s)', yHdr:'Phase (°)', xUnit:'s', yUnit:'°',
+                           xFmt: v => v != null ? v.toExponential(3) : '—',
+                           yFmt: v => v != null ? v.toFixed(1) : '—' };
+    case 'const': return { xHdr:'I', yHdr:'Q', xUnit:'', yUnit:'',
+                           xFmt: noop, yFmt: noop };
+    case 'symfft': {
+      const xm = document.getElementById('symXMode').value;
+      const sh = document.getElementById('symShow').value;
+      const fUnit = gFs > 1e6 ? 'MHz' : gFs > 1e3 ? 'kHz' : 'Hz';
+      const xHdr  = xm === 'freq' ? `Freq (${fUnit})` : xm === 'off' ? 'Offset' : 'Subcarrier';
+      const yHdr  = sh === 'magdb' ? 'dB' : sh === 'phase' ? 'Phase (°)' : 'Amp';
+      return { xHdr, yHdr, xUnit: xm === 'freq' ? fUnit : '', yUnit: sh === 'magdb' ? 'dB' : sh === 'phase' ? '°' : '',
+               xFmt: v => v == null ? '—' : (xm === 'freq' ? v.toFixed(3) : Math.round(v).toString()),
+               yFmt: v => v != null ? v.toFixed(2) : '—' };
+    }
+    default:      return { xHdr:'X', yHdr:'Y', xUnit:'', yUnit:'',
+                           xFmt: noop, yFmt: noop };
+  }
+}
+
+function refreshLayout() {
+  Object.entries(PLOTS).forEach(([key, def]) => {
+    document.getElementById(def.cardId).style.display = key === activePlot ? '' : 'none';
+  });
+}
+
+function renderVisible() {
+  PLOTS[activePlot].render();
+}
+
+// ── Time domain ───────────────────────────────────────────────────────────────
+// Peak-hold thinning of one trace to <= 8000 points (keeps the largest-magnitude sample per bin).
+function tdThin(I, Q, dsc) {
+  const n = I.length, MAX_DISPLAY = 8000;
+  const step = n > MAX_DISPLAY ? Math.ceil(n / MAX_DISPLAY) : 1;
+  const len  = Math.ceil(n / step);
+  const sIdx = new Float32Array(len), mag = new Float32Array(len);
+  const iD = new Float32Array(len), qD = new Float32Array(len);
+  for (let i = 0; i < len; i++) {
+    const base = i * step, end = Math.min(base + step, n);
+    let bestIdx = base, bestM2 = I[base] * I[base] + Q[base] * Q[base];
+    for (let j = base + 1; j < end; j++) {
+      const m2 = I[j] * I[j] + Q[j] * Q[j];
+      if (m2 > bestM2) { bestM2 = m2; bestIdx = j; }
+    }
+    sIdx[i] = bestIdx; mag[i] = Math.sqrt(bestM2) * dsc;
+    iD[i] = I[bestIdx] * dsc; qD[i] = Q[bestIdx] * dsc;
+  }
+  return { sIdx, mag, iD, qD, step, len, n };
+}
+function trLegend(sets) { return sets.length > 1; }
+function trName(t, suffix) { return `T${t.i+1} ${t.name}` + (suffix ? ' ' + suffix : ''); }
+
+function updateTimePlots() {
+  if (!gI) return;
+  const sets = trSets();
+  const fmt = gParseFmt;
+  const yLbl = INT16_LSB_FMTS.has(fmt) ? 'Amplitude (int16 LSB)' : 'Amplitude';
+  const th = sets.map(t => ({ t, d: tdThin(t.I, t.Q, INT16_LSB_FMTS.has(t.fmt) ? 32768 : 1) }));
+  const dispInfo = th.map(({t, d}) => (sets.length > 1 ? `T${t.i+1}: ` : '') +
+    (d.step > 1 ? `peak-hold ${d.len.toLocaleString()} of ${d.n.toLocaleString()}` : `${d.n.toLocaleString()} samples`)).join('  |  ');
+
+  // Build xaxis config - restore remembered zoom range if available
+  const xAxisCfg = {
+    ...baseLayout.xaxis,
+    title: { text: `Sample Index  (${dispInfo})`, font: { size: 10, color: AXIS_CLR } },
+    tickformat: 'd',
+    ...(tdXRange ? { range: tdXRange } : {}),
+  };
+
+  const onRelayout = (plotDivId) => {
+    const div = document.getElementById(plotDivId);
+    div.on('plotly_relayout', ev => {
+      if (ev['xaxis.range[0]'] !== undefined) {
+        tdXRange = [ev['xaxis.range[0]'], ev['xaxis.range[1]']];
+      } else if (ev['xaxis.autorange']) {
+        tdXRange = null;
+      }
+    });
+  };
+
+  if (activePlot === 'abs') {
+    const mkT = mkGetTrace('abs');
+    const traces = th.map(({t, d}) => ({ x: d.sIdx, y: d.mag, type: 'scattergl', mode: 'lines',
+      line: { color: TR_COLORS[t.i], width: 1.5 }, name: trName(t, '|IQ|') }));
+    if (mkT) traces.push(mkT);
+    Plotly.react('plotAbs', traces, {
+      ...baseLayout,
+      xaxis: xAxisCfg,
+      yaxis: { ...baseLayout.yaxis, title: { text: yLbl, font: { size: 10, color: AXIS_CLR } } },
+      showlegend: trLegend(sets),
+      annotations: mkGetAnnotations('abs'),
+    }, plotCfg);
+    onRelayout('plotAbs');
+    mkRegister('abs');
+  }
+
+  if (activePlot === 'iq') {
+    const show = document.getElementById('riqShow').value;
+    const traces = [];
+    th.forEach(({t, d}) => {
+      const c = TR_COLORS[t.i];
+      // single trace keeps the original green I / red Q; multi-trace uses the trace colour (Q dotted)
+      const cI = sets.length > 1 ? c : COLORS.real, cQ = sets.length > 1 ? c : COLORS.imag;
+      if (show === 'both' || show === 'I')
+        traces.push({ x: d.sIdx, y: d.iD, type: 'scattergl', mode: 'lines',
+          line: { color: cI, width: 1.5 }, name: trName(t, 'I (Real)') });
+      if (show === 'both' || show === 'Q')
+        traces.push({ x: d.sIdx, y: d.qD, type: 'scattergl', mode: 'lines',
+          line: { color: cQ, width: 1.5, dash: sets.length > 1 ? 'dot' : 'solid' }, name: trName(t, 'Q (Imag)') });
+    });
+    const mkT = mkGetTrace('iq');
+    if (mkT) traces.push(mkT);
+    Plotly.react('plotIQ', traces, {
+      ...baseLayout,
+      xaxis: xAxisCfg,
+      yaxis: { ...baseLayout.yaxis, title: { text: yLbl, font: { size: 10, color: AXIS_CLR } } },
+      showlegend: trLegend(sets),
+      annotations: mkGetAnnotations('iq'),
+    }, plotCfg);
+    onRelayout('plotIQ');
+    mkRegister('iq');
+  }
+  mkUpdateUI();
+}
+
+// ── Spectrum ──────────────────────────────────────────────────────────────────
+function rbwToN(rbwHz) {
+  if (!gFs || gFs <= 0) return 1024;
+  let n = Math.round(gFs / rbwHz);
+  // Snap to nearest power of 2, clamped to [64, 65536]
+  n = Math.max(64, Math.min(65536, n));
+  const p = Math.pow(2, Math.round(Math.log2(n)));
+  return Math.max(64, Math.min(65536, p));
+}
+function getSpecN() {
+  const rbwEl = document.getElementById('rbwInput');
+  const raw = rbwEl ? rbwEl.value.trim() : '';
+  if (!raw || !gFs || gFs <= 0) return 1024;
+  const rbv = parseFloat(raw);
+  if (!isFinite(rbv) || rbv <= 0) return 1024;
+  return rbwToN(rbv);
+}
+function specCompute(I, Q, fs, fc, N, win, scale, gainDb, shiftEn) {
+  const n = I.length;
+  if (n < N) return null;
+  const avgCount = Math.max(1, Math.floor(n / N));
+  const wC = makeWindow(win, N), wP = wC.reduce((s, v) => s + v * v, 0) / N;
+  const psd = new Float64Array(N);
+  for (let a = 0; a < avgCount; a++) {
+    const off = Math.floor((n - N) * a / Math.max(1, avgCount - 1));
+    const re = new Float64Array(N), im = new Float64Array(N);
+    for (let i = 0; i < N; i++) { re[i] = I[off + i] * wC[i]; im[i] = Q[off + i] * wC[i]; }
+    fft(re, im);
+    for (let i = 0; i < N; i++) psd[i] += re[i] * re[i] + im[i] * im[i];
+  }
+  const half = N >> 1;
+  const freqs = new Float64Array(N), psdS = new Float64Array(N);
+  if (shiftEn) {
+    // Monotonic frequency axis: -Fs/2 ... 0 ... +Fs/2 (no discontinuity)
+    for (let i = 0; i < N; i++) freqs[i] = fc + (i - half) * fs / N;
+    for (let i = 0; i < N; i++) psdS[i] = psd[(i + half) % N] / avgCount;
+  } else {
+    // Raw FFT bin order: 0 ... Fs (DC first, no shift)
+    for (let i = 0; i < N; i++) freqs[i] = fc + i * fs / N;
+    for (let i = 0; i < N; i++) psdS[i] = psd[i] / avgCount;
+  }
+  // Front-end gain (dB) is subtracted so the plot reflects the level at the input.
+  let yData, yLabel;
+  if (scale === 'dBFS') { yData = Array.from(psdS, v => 10 * Math.log10(v / (N * N * wP) + 1e-30) - gainDb); yLabel = 'dBFS'; }
+  // dBm/Hz matches MATLAB pwelch output (divide by Fs*N*wP not N^2*wP)
+  else if (scale === 'dBm') { yData = Array.from(psdS, v => 10 * Math.log10(v / (fs * N * wP) + 1e-30) + 30 - gainDb); yLabel = 'dBm/Hz'; }
+  else { const gainLin = Math.pow(10, gainDb / 20); yData = Array.from(psdS, v => Math.sqrt(v / (N * N * wP)) / gainLin); yLabel = 'Amplitude'; }
+  return { freqs, yData, yLabel, avgCount };
+}
+function updateSpectrum() {
+  if (!gI) return;
+  const N = getSpecN();
+  const win = document.getElementById('fftWindow').value;
+  const scale = document.getElementById('specScale').value;
+  const shiftEn = document.getElementById('specFftShift').checked;
+  const gainDb = parseFloat(document.getElementById('specGain').value) || 0;
+  const sets = trSets();
+  // Frequency units follow the live trace's rate (one axis for every superimposed trace)
+  const div = gFs > 1e6 ? 1e6 : gFs > 1e3 ? 1e3 : 1, fUnit = gFs > 1e6 ? 'MHz' : gFs > 1e3 ? 'kHz' : 'Hz';
+  const traces = []; let yLabel = 'dBFS', liveAvg = 0; const skipped = [];
+  sets.forEach(t => {
+    const r = specCompute(t.I, t.Q, t.fs, t.fc, N, win, scale, gainDb, shiftEn);
+    if (!r) { skipped.push('T' + (t.i + 1)); return; }
+    yLabel = r.yLabel;
+    const fArr = Array.from(r.freqs, f => f / div);
+    // Snap spectrum markers to nearest bin of the live trace so readings stay accurate
+    if (t.i === trActive) { mkSnapSpectrum(fArr, r.yData); liveAvg = r.avgCount; }
+    traces.push({ x: fArr, y: r.yData, type: 'scattergl', mode: 'lines',
+      line: { color: sets.length > 1 ? TR_COLORS[t.i] : COLORS.spec, width: 1.2 }, name: trName(t) });
+  });
+  const mkT = mkGetTrace('spectrum');
+  if (mkT) traces.push(mkT);
+  Plotly.react('plotSpectrum', traces, {
+    ...baseLayout,
+    margin: { l: 56, r: 20, t: 16, b: 52 },
+    xaxis: { ...baseLayout.xaxis, title: { text: `Frequency (${fUnit})`, font: { size: 10, color: AXIS_CLR } }, zeroline: false },
+    yaxis: { ...baseLayout.yaxis, title: { text: yLabel, font: { size: 10, color: AXIS_CLR } }, zeroline: false },
+    showlegend: sets.length > 1,
+    annotations: mkGetAnnotations('spectrum'),
+  }, plotCfg);
+  mkRegister('spectrum');
+  mkUpdateUI();
+  const actualRbw = gFs / N;
+  // Keep placeholder in sync so empty field shows what "auto" resolves to
+  const rbwEl = document.getElementById('rbwInput');
+  if (rbwEl && !rbwEl.value.trim()) rbwEl.placeholder = actualRbw >= 1 ? Math.round(actualRbw).toString() : actualRbw.toFixed(2);
+  document.getElementById('windowInfo').textContent =
+    `RBW: ${fmtHz(actualRbw)}  ·  FFT: ${N} pts  ·  ${win}  ·  ${liveAvg} averages` +
+    (gainDb ? `  ·  Gain: ${gainDb>0?'+':''}${gainDb} dB (subtracted)` : '') +
+    (skipped.length ? `  ·  ${skipped.join(',')} shorter than FFT size - not shown` : '');
+}
+
+// ── Phase ──────────────────────────────────────────────────────────────────────
+function updatePhase() {
+  if (!gI) return;
+  const sets = trSets();
+  const traces = sets.map(t => {
+    const dec = 16, n = t.I.length, len = Math.ceil(n / dec);
+    const tt = new Array(len), ph = new Array(len);
+    for (let i = 0; i < len; i++) { const idx = i * dec; tt[i] = idx / t.fs; ph[i] = Math.atan2(t.Q[idx], t.I[idx]) * 180 / Math.PI; }
+    return { x: tt, y: ph, type: 'scattergl', mode: 'lines',
+      line: { color: sets.length > 1 ? TR_COLORS[t.i] : COLORS.phase, width: 1.5 }, name: trName(t) };
+  });
+  const mkT = mkGetTrace('phase');
+  if (mkT) traces.push(mkT);
+  Plotly.react('plotPhase', traces,
+    {...baseLayout,
+     xaxis:{...baseLayout.xaxis,title:{text:'Time (s)',font:{size:10,color:AXIS_CLR}}},
+     yaxis:{...baseLayout.yaxis,title:{text:'Phase (°)',font:{size:10,color:AXIS_CLR}},
+            tickvals:[-180,-90,0,90,180],range:[-195,195]},
+     showlegend: sets.length > 1,
+     annotations: mkGetAnnotations('phase'),
+    }, plotCfg);
+  mkRegister('phase'); mkUpdateUI();
+}
+
+// ── Constellation ────────────────────────────────────────────────────────
+// Two modes:
+//   raw  – plot the time-domain samples as they are (the original behaviour).
+//   ofdm – OFDM demodulation. Equivalent MATLAB:
+//            fftInp  = rxSig1(start:end);
+//            symbols = floor(length(fftInp) / (CP+NFFT));
+//            for idx = 1:symbols
+//              fftOut(((idx-1)*NFFT)+1:(idx*NFFT)) = ...
+//                fftshift(fft(fftInp(((idx-1)*(CP+NFFT))+CP+1 : idx*(CP+NFFT))));
+//            end
+//            fftOutSC = fftOut(subchannel:NFFT:end);  scatterplot(fftOutSC)
+//          The cyclic prefix is dropped, each symbol is transformed, and one
+//          subcarrier is taken from every symbol – that series is the constellation.
+// Points for one trace (I,Q arrays) in either mode.
+function constPoints(I, Q, mode, maxPts, cp, nfft, sub) {
+  const xi = [], xq = [], mag = [];
+  if (mode === 'ofdm') {
+    const symLen  = cp + nfft;
+    const symbols = Math.floor(I.length / symLen);
+    if (symbols < 1) return { xi, xq, mag, symbols: 0, step: 1 };
+    const half = nfft >> 1;
+    // fftshift maps shifted index j (0-based) to raw FFT bin (j + N/2) mod N,
+    // so only the one bin we actually plot has to be read back.
+    const bin  = ((sub - 1) + half) % nfft;
+    const step = Math.max(1, Math.floor(symbols / maxPts));
+    const re = new Float64Array(nfft), im = new Float64Array(nfft);
+    for (let s = 0; s < symbols; s += step) {
+      const base = s * symLen + cp;                  // skip the cyclic prefix
+      for (let k = 0; k < nfft; k++) { re[k] = I[base + k]; im[k] = Q[base + k]; }
+      fft(re, im);
+      xi.push(re[bin]); xq.push(im[bin]); mag.push(Math.hypot(re[bin], im[bin]));
+    }
+    return { xi, xq, mag, symbols, step };
+  }
+  const step = Math.max(1, Math.floor(I.length / maxPts));
+  for (let i = 0; i < I.length; i += step) { xi.push(I[i]); xq.push(Q[i]); mag.push(Math.hypot(I[i], Q[i])); }
+  return { xi, xq, mag, symbols: 0, step };
+}
+const ordSuffix = n => n === 2 ? 'nd' : n === 3 ? 'rd' : 'th';
+
+function updateConstellation() {
+  if (!gI) return;
+  const maxPts = parseInt(document.getElementById('constMax').value);
+  const mode   = document.getElementById('constMode').value;
+  const infoEl = document.getElementById('constInfo');
+  const sets   = trSets();
+  let xTitle = 'I', yTitle = 'Q', mSize = 2.5;
+  let cp = 0, nfft = 64, sub = 1;
+
+  // OFDM-only fields are dimmed in raw mode so the active controls are obvious
+  ['constCP','constNfft','constSubch','constSubchHint'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.style.opacity = (mode === 'ofdm') ? '1' : '0.35';
+  });
+
+  if (mode === 'ofdm') {
+    nfft = parseInt(document.getElementById('constNfft').value);
+    cp   = parseInt(document.getElementById('constCP').value);
+    sub  = parseInt(document.getElementById('constSubch').value);
+    if (!Number.isFinite(cp) || cp < 0) cp = 0;
+    if (!Number.isFinite(nfft) || nfft < 2 || (nfft & (nfft-1)) !== 0) {
+      infoEl.textContent = 'FFT size must be a power of 2 (64, 128, 256 …). Constellation not updated.';
+      return;
+    }
+    if (!Number.isFinite(sub)) sub = 1;
+    sub = Math.min(Math.max(sub, 1), nfft);          // clamp to 1 … NFFT
+    document.getElementById('constSubch').value = sub;
+    document.getElementById('constCP').value    = cp;
+    document.getElementById('constSubch').max   = nfft;
+    document.getElementById('constSubchHint').textContent = 'of ' + nfft;
+    if (Math.floor(gI.length / (cp + nfft)) < 1) {
+      infoEl.textContent = `Sample range holds ${gI.length.toLocaleString()} samples – fewer than one ${cp + nfft}-sample symbol. Widen the Sample Range or lower CP/FFT.`;
+      return;
+    }
+    xTitle = `I – subcarrier ${sub}`;
+    yTitle = `Q – subcarrier ${sub}`;
+    mSize  = 4;
+  }
+
+  const traces = [];
+  let live = null;
+  sets.forEach(t => {
+    const p = constPoints(t.I, t.Q, mode, maxPts, cp, nfft, sub);
+    if (t.i === trActive) live = p;
+    if (!p.xi.length) return;
+    if (sets.length > 1) {
+      traces.push({ x: p.xi, y: p.xq, type: 'scattergl', mode: 'markers',
+        marker: { color: TR_COLORS[t.i], size: mSize, opacity: 0.7 }, name: trName(t) });
+    } else {
+      traces.push({ x: p.xi, y: p.xq, type: 'scattergl', mode: 'markers',
+        marker: { color: p.mag, colorscale: [[0,'#0a3060'],[0.5,'#4a9eff'],[1,'#c0f0ff']],
+          size: mSize, opacity: 0.8,
+          colorbar: { thickness: 8, len: 0.7, tickfont: { size: 8, color: AXIS_CLR },
+            title: { text: '|IQ|', font: { size: 9, color: AXIS_CLR }, side: 'right' } } },
+        name: 'IQ' });
+    }
+  });
+
+  // Info line describes the live trace
+  if (live) {
+    if (mode === 'ofdm') {
+      const half = nfft >> 1, offset = (sub - 1) - half;
+      const scHz = gFs ? (offset * gFs / nfft) : 0;  // FFT bin spacing = Fs / NFFT
+      infoEl.textContent =
+        `OFDM demod — symbol ${cp + nfft} samples (CP ${cp} + FFT ${nfft}) · ` +
+        `${live.symbols.toLocaleString()} symbols in range · subcarrier ${sub}/${nfft} ` +
+        `(offset ${offset >= 0 ? '+' : ''}${offset}${gFs ? ', ' + fmtHz(scHz) : ''}) · ` +
+        `${live.xi.length.toLocaleString()} points plotted` +
+        (live.step > 1 ? ` (every ${live.step}${ordSuffix(live.step)} symbol)` : '');
+    } else {
+      infoEl.textContent =
+        `Raw IQ — ${live.xi.length.toLocaleString()} of ${gI.length.toLocaleString()} samples plotted` +
+        (live.step > 1 ? ` (every ${live.step}${ordSuffix(live.step)} sample)` : '');
+    }
+    if (sets.length > 1) infoEl.textContent += `  ·  ${sets.length} traces overlaid`;
+  }
+
+  const mkT = mkGetTrace('const');
+  if (mkT) traces.push(mkT);
+  Plotly.react('plotConst', traces,
+    {...baseLayout,
+     xaxis:{...baseLayout.xaxis,title:{text:xTitle,font:{size:10,color:AXIS_CLR}},scaleanchor:'y',scaleratio:1},
+     yaxis:{...baseLayout.yaxis,title:{text:yTitle,font:{size:10,color:AXIS_CLR}}},
+     hovermode:'closest',
+     showlegend: sets.length > 1,
+     annotations: mkGetAnnotations('const'),
+    }, plotCfg);
+  mkRegister('const'); mkUpdateUI();
+}
+
+// ── Symbol FFT ─────────────────────────────────────────────────────────────────
+// One OFDM symbol, transformed and fftshifted. Equivalent MATLAB:
+//   Offset  = startPoint + CP;
+//   fftSig  = fftshift(fft(RxSig((Offset+1):(Offset+NFFT))));
+//   stem(abs(fftSig))
+// Offset is counted from the start of the loaded Sample Range, so for the first
+// symbol it is simply the CP length. Prev/Next step it by one symbol (CP + NFFT).
+function symStep(dir) {
+  const cp   = Math.max(0, parseInt(document.getElementById('symCP').value)   || 0);
+  const nfft = Math.max(2, parseInt(document.getElementById('symNfft').value) || 64);
+  const cur  = parseInt(document.getElementById('symOffset').value) || 0;
+  const next = cur + dir * (cp + nfft);
+  document.getElementById('symOffset').value = Math.max(0, next);
+  updateSymbolFFT();
+}
+
+function symFirst() {
+  const cp = Math.max(0, parseInt(document.getElementById('symCP').value) || 0);
+  document.getElementById('symOffset').value = cp;   // Offset = start point + CP
+  updateSymbolFFT();
+}
+
+// fftshift(fft(I/Q window)) for one trace
+function symSpectrum(I, Q, off, nfft) {
+  const re = new Float64Array(nfft), im = new Float64Array(nfft);
+  for (let k = 0; k < nfft; k++) { re[k] = I[off + k]; im[k] = Q[off + k]; }
+  fft(re, im);
+  // fftshift: shifted index j holds raw bin (j + N/2) mod N
+  const half = nfft >> 1;
+  const shR = new Float64Array(nfft), shI = new Float64Array(nfft), mag = new Array(nfft);
+  for (let j = 0; j < nfft; j++) {
+    const b = (j + half) % nfft;
+    shR[j] = re[b]; shI[j] = im[b]; mag[j] = Math.hypot(re[b], im[b]);
+  }
+  return { shR, shI, mag };
+}
+
+// Y-series for the selected "Show" mode
+function symSeries(sp, show, nfft) {
+  const { shR, shI, mag } = sp;
+  switch (show) {
+    case 'mag':   return { yTitle: 'Magnitude', series: [{ y: mag, name: '|X|', color: COLORS.sym }] };
+    case 'real':  return { yTitle: 'Real', series: [{ y: Array.from(shR), name: 'Real', color: COLORS.real }] };
+    case 'imag':  return { yTitle: 'Imaginary', series: [{ y: Array.from(shI), name: 'Imag', color: COLORS.imag }] };
+    case 'reim':  return { yTitle: 'Amplitude', series: [{ y: Array.from(shR), name: 'Real', color: COLORS.real },
+                                                         { y: Array.from(shI), name: 'Imag', color: COLORS.imag }] };
+    case 'phase': return { yTitle: 'Phase (°)', series: [{ y: Array.from(shR, (v, j) => Math.atan2(shI[j], shR[j]) * 180 / Math.PI),
+                                                          name: 'Phase', color: COLORS.phase }] };
+    default: { // magdb — normalised by N so a full-scale tone lands near 0 dB
+      const db = mag.map(m => 20 * Math.log10(m / nfft + 1e-30));
+      return { yTitle: 'Magnitude (dB)', series: [{ y: db, name: '|X| dB', color: COLORS.sym }] };
+    }
+  }
+}
+
+function updateSymbolFFT() {
+  if (!gI) return;
+  const infoEl = document.getElementById('symInfo');
+  const nfft   = parseInt(document.getElementById('symNfft').value);
+  let   cp     = parseInt(document.getElementById('symCP').value);
+  let   off    = parseInt(document.getElementById('symOffset').value);
+  const show   = document.getElementById('symShow').value;
+  const xMode  = document.getElementById('symXMode').value;
+
+  if (!Number.isFinite(nfft) || nfft < 2 || (nfft & (nfft - 1)) !== 0) {
+    infoEl.textContent = 'FFT size must be a power of 2 (64, 128, 256 …). Plot not updated.';
+    return;
+  }
+  if (!Number.isFinite(cp)  || cp  < 0) cp  = 0;
+  if (!Number.isFinite(off) || off < 0) off = 0;
+
+  const symLen = cp + nfft;
+  const maxOff = gI.length - nfft;
+  if (maxOff < 0) {
+    infoEl.textContent = `Sample range holds ${gI.length.toLocaleString()} samples — fewer than one ${nfft}-point FFT window. Widen the Sample Range or lower the FFT size.`;
+    return;
+  }
+  if (off > maxOff) off = maxOff;              // clamp so the window stays in range (live trace)
+  document.getElementById('symOffset').value = off;
+  document.getElementById('symCP').value     = cp;
+
+  // x axis
+  const half = nfft >> 1;
+  const xv = new Array(nfft);
+  const binHz = gFs ? gFs / nfft : 0;           // FFT bin spacing
+  const fScale = gFs > 1e6 ? 1e6 : gFs > 1e3 ? 1e3 : 1;
+  const fUnit  = gFs > 1e6 ? 'MHz' : gFs > 1e3 ? 'kHz' : 'Hz';
+  for (let j = 0; j < nfft; j++) {
+    xv[j] = xMode === 'sub'  ? j + 1                       // MATLAB stem index
+          : xMode === 'off'  ? j - half                    // −N/2 … N/2−1
+          :                    (j - half) * binHz / fScale; // frequency
+  }
+  const xTitle = xMode === 'sub'  ? 'Subcarrier index (fftshifted, 1 … ' + nfft + ')'
+               : xMode === 'off'  ? 'Subcarrier offset from DC'
+               :                    'Frequency (' + fUnit + ')';
+
+  const sets = trSets();
+  const multi = sets.length > 1;
+  const traces = [];
+  const skipped = [];
+  let liveSp = null, yTitle = 'Magnitude (dB)';
+
+  sets.forEach(t => {
+    if (t.I.length < off + nfft) { skipped.push('T' + (t.i + 1)); return; }
+    const sp = symSpectrum(t.I, t.Q, off, nfft);
+    if (t.i === trActive) liveSp = sp;
+    const ss = symSeries(sp, show, nfft);
+    yTitle = ss.yTitle;
+
+    if (!multi) {
+      // Stems match MATLAB's stem(); above ~256 bins they turn into mush, so use lines
+      const useStem = nfft <= 256 && ss.series.length === 1;
+      if (useStem) {
+        const sx = [], sy = [];
+        const y0 = ss.series[0].y;
+        const base = (show === 'magdb') ? Math.min(...y0) - 1 : 0;
+        for (let j = 0; j < nfft; j++) { sx.push(xv[j], xv[j], null); sy.push(base, y0[j], null); }
+        traces.push({ x: sx, y: sy, type: 'scattergl', mode: 'lines', name: 'stem',
+                      line: { color: ss.series[0].color, width: 1 }, opacity: 0.55,
+                      hoverinfo: 'skip', showlegend: false });
+      }
+      ss.series.forEach(sr => {
+        traces.push({ x: xv, y: sr.y, type: 'scattergl',
+                      mode: useStem ? 'markers' : 'lines+markers',
+                      name: sr.name,
+                      line: { color: sr.color, width: 1.4 },
+                      marker: { color: sr.color, size: useStem ? 5 : 3 },
+                      showlegend: ss.series.length > 1 });
+      });
+    } else {
+      // Superimposed traces: one line per trace in its trace colour (Imag dotted in Re&Im mode)
+      const c = TR_COLORS[t.i];
+      ss.series.forEach((sr, k) => {
+        traces.push({ x: xv, y: sr.y, type: 'scattergl', mode: 'lines+markers',
+                      name: trName(t, sr.name),
+                      line: { color: c, width: 1.4, dash: k > 0 ? 'dot' : 'solid' },
+                      marker: { color: c, size: 3 } });
+      });
+    }
+  });
+
+  // Vertical line at the subchannel selected on the constellation card
+  const shapes = [];
+  const extraAnn = [];
+  const markSub = document.getElementById('symMarkSubch').checked;
+  const subEl   = document.getElementById('constSubch');
+  const subVal  = subEl ? parseInt(subEl.value) : NaN;
+  if (markSub && Number.isFinite(subVal) && subVal >= 1 && subVal <= nfft) {
+    const xs = xv[subVal - 1];
+    shapes.push({ type: 'line', x0: xs, x1: xs, yref: 'paper', y0: 0, y1: 1,
+                  line: { color: '#40d4e8', width: 1, dash: 'dot' } });
+    extraAnn.push({ x: xs, xref: 'x', yref: 'paper', y: 1, yanchor: 'bottom',
+                    text: `subch ${subVal}`, showarrow: false,
+                    font: { size: 9, color: '#40d4e8' } });
+  }
+
+  const mkT = mkGetTrace('symfft');
+  if (mkT) traces.push(mkT);
+  Plotly.react('plotSymFFT', traces,
+    { ...baseLayout,
+      xaxis: { ...baseLayout.xaxis, title: { text: xTitle, font: { size: 10, color: AXIS_CLR } } },
+      yaxis: { ...baseLayout.yaxis, title: { text: yTitle, font: { size: 10, color: AXIS_CLR } } },
+      shapes,
+      showlegend: multi || (show === 'reim'),
+      annotations: [...mkGetAnnotations('symfft'), ...extraAnn],
+    }, plotCfg);
+  mkRegister('symfft'); mkUpdateUI();
+
+  if (!liveSp) return;
+  // Which symbol this window lands on, and the strongest bin (live trace)
+  const mag = liveSp.mag;
+  let peak = 0;
+  for (let j = 1; j < nfft; j++) if (mag[j] > mag[peak]) peak = j;
+  const onGrid = ((off - cp) % symLen + symLen) % symLen === 0;
+  const symIdx = Math.floor((off - cp) / symLen) + 1;      // 1-based, MATLAB style
+  const absTxt = gRangeStart === null ? ''
+               : ` · file samples ${(gRangeStart + off + 1).toLocaleString()}–${(gRangeStart + off + nfft).toLocaleString()}`;
+  infoEl.textContent =
+    `fftshift(fft(range(${off + 1}:${off + nfft}))) · CP ${cp} + FFT ${nfft} = ${symLen}/symbol · ` +
+    (onGrid && symIdx >= 1 ? `symbol ${symIdx}` : 'off the symbol grid') +
+    absTxt +
+    ` · peak at subcarrier ${peak + 1} (offset ${peak - half >= 0 ? '+' : ''}${peak - half}` +
+    (gFs ? `, ${fmtHz((peak - half) * binHz)}` : '') + ')' +
+    (skipped.length ? `  ·  ${skipped.join(',')} too short for this window - not shown` : '');
+}
+
+// ── Stats ──────────────────────────────────────────────────────────────────────
+function showStats() {
+  const n=gI.length;let sp=0,pp=0,sa=0,si=0,sq=0;
+  for(let i=0;i<n;i++){const p=gI[i]*gI[i]+gQ[i]*gQ[i];if(p>pp)pp=p;sp+=p;sa+=Math.sqrt(p);si+=gI[i];sq+=gQ[i];}
+  const fmt=gParseFmt,lsb=INT16_LSB_FMTS.has(fmt),rs=lsb?32768:1,u=lsb?' LSB':'',dp=lsb?1:4;
+  document.getElementById('st-samples').textContent = n.toLocaleString();
+  document.getElementById('st-duration').textContent= fmtTime(n/gFs);
+  document.getElementById('st-fs').textContent      = fmtHz(gFs);
+  document.getElementById('st-fc').textContent      = gFc?fmtHz(gFc):'—';
+  const avgP = sp / n;
+  const paprDb = 10 * Math.log10(pp / (avgP + 1e-30));
+  document.getElementById('st-power').textContent   = (10*Math.log10(avgP+1e-30)).toFixed(2)+' dBFS';
+  document.getElementById('st-peak').textContent    = (10*Math.log10(pp+1e-30)).toFixed(2)+' dBFS';
+  document.getElementById('st-papr').textContent    = paprDb.toFixed(2)+' dB';
+  document.getElementById('st-amp').textContent     = (sa/n*rs).toFixed(dp)+u;
+  document.getElementById('st-dc').textContent      = `${(si/n*rs).toFixed(dp)} / ${(sq/n*rs).toFixed(dp)}`;
+}
+
+// ── FFT ────────────────────────────────────────────────────────────────────────
+function fft(re,im){
+  const n=re.length;
+  for(let i=1,j=0;i<n;i++){let bit=n>>1;for(;j&bit;bit>>=1)j^=bit;j^=bit;
+    if(i<j){[re[i],re[j]]=[re[j],re[i]];[im[i],im[j]]=[im[j],im[i]];}}
+  for(let len=2;len<=n;len<<=1){
+    const ang=-2*Math.PI/len,wR=Math.cos(ang),wI=Math.sin(ang);
+    for(let i=0;i<n;i+=len){let cR=1,cI=0;
+      for(let j=0;j<len>>1;j++){
+        const uR=re[i+j],uI=im[i+j],vR=re[i+j+len/2]*cR-im[i+j+len/2]*cI,vI=re[i+j+len/2]*cI+im[i+j+len/2]*cR;
+        re[i+j]=uR+vR;im[i+j]=uI+vI;re[i+j+len/2]=uR-vR;im[i+j+len/2]=uI-vI;
+        const tR=cR*wR-cI*wI;cI=cR*wI+cI*wR;cR=tR;}}}
+}
+
+// ── Windows ────────────────────────────────────────────────────────────────────
+function makeWindow(name,N){
+  const w=new Float64Array(N),p2=2*Math.PI;
+  for(let i=0;i<N;i++) switch(name){
+    case 'hann':    w[i]=0.5*(1-Math.cos(p2*i/(N-1)));break;
+    case 'hamming': w[i]=0.54-0.46*Math.cos(p2*i/(N-1));break;
+    case 'blackman':w[i]=0.42-0.5*Math.cos(p2*i/(N-1))+0.08*Math.cos(4*Math.PI*i/(N-1));break;
+    case 'flat_top':w[i]=1-1.93*Math.cos(p2*i/(N-1))+1.29*Math.cos(4*Math.PI*i/(N-1))
+                       -0.388*Math.cos(6*Math.PI*i/(N-1))+0.032*Math.cos(8*Math.PI*i/(N-1));break;
+    default:w[i]=1;
+  }
+  return w;
+}
+
+// ── Helpers ────────────────────────────────────────────────────────────────────
+function parseScientific(s){s=s.trim().replace(/,/g,'');return s?parseFloat(s):0;}
+function fmtHz(hz){
+  if(Math.abs(hz)>=1e9)return(hz/1e9).toFixed(4).replace(/\.?0+$/,'')+' GHz';
+  if(Math.abs(hz)>=1e6)return(hz/1e6).toFixed(4).replace(/\.?0+$/,'')+' MHz';
+  if(Math.abs(hz)>=1e3)return(hz/1e3).toFixed(2).replace(/\.?0+$/,'')+' kHz';
+  return hz.toFixed(0)+' Hz';
+}
+function fmtTime(s){
+  if(s>=1)return s.toFixed(3)+' s';
+  if(s>=1e-3)return(s*1e3).toFixed(3)+' ms';
+  if(s>=1e-6)return(s*1e6).toFixed(3)+' µs';
+  return(s*1e9).toFixed(3)+' ns';
+}
+function fmtSize(b){
+  if(b>=1e9)return(b/1e9).toFixed(2)+' GB';
+  if(b>=1e6)return(b/1e6).toFixed(2)+' MB';
+  if(b>=1e3)return(b/1e3).toFixed(1)+' kB';
+  return b+' B';
+}
+// ── CSV export ────────────────────────────────────────────────────────────────
+function exportCSV() {
+  if (!gI) return;
+  const startVal = parseInt(document.getElementById('csvStart').value);
+  const endVal   = document.getElementById('csvEnd').value;
+  const start = isNaN(startVal) || startVal < 0 ? 0 : Math.min(startVal, gI.length - 1);
+  const end   = (endVal === '' || isNaN(parseInt(endVal)))
+                  ? gI.length
+                  : Math.min(Math.max(parseInt(endVal), start + 1), gI.length);
+  const count = end - start;
+
+  // Determine inverse scaling so we write the original raw integers, not normalised floats.
+  // Uses the format captured when the file was parsed, not the live dropdown value —
+  // the dropdown can be changed after Analyze without re-parsing, which would otherwise
+  // desync the export scale from the data actually loaded in memory.
+  const fmt = gParseFmt;
+  let toRaw;
+  if (INT16_LSB_FMTS.has(fmt) || fmt === 'int16') {
+    // normalised ÷ 32768 → multiply back and round to int16
+    toRaw = v => Math.round(v * 32768);
+  } else if (fmt === 'int8') {
+    toRaw = v => Math.round(v * 128);
+  } else if (fmt === 'uint8') {
+    // stored as (raw/128 − 1) → raw = (v + 1) * 128
+    toRaw = v => Math.round((v + 1) * 128);
+  } else {
+    // float32 / float64 — raw value IS the stored value; write with full precision
+    toRaw = v => v;
+  }
+
+  const btn  = document.getElementById('exportBtn');
+  const info = document.getElementById('exportInfo');
+  btn.disabled = true;
+  info.textContent = `Building ${count.toLocaleString()} rows…`;
+
+  setTimeout(() => {
+    const rows = ['i,q'];
+    for (let idx = start; idx < end; idx++) {
+      rows.push(`${toRaw(gI[idx])},${toRaw(gQ[idx])}`);
+    }
+    const blob = new Blob([rows.join('\n')], { type: 'text/csv' });
+    const url  = URL.createObjectURL(blob);
+    const a    = document.createElement('a');
+    a.href     = url;
+    a.download = `iq_${start}-${end-1}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    btn.disabled = false;
+    info.textContent = `Exported ${count.toLocaleString()} samples (${fmtSize(blob.size)})`;
+  }, 10);
+}
+
+// Update the End Index placeholder whenever data is loaded
+function updateExportPlaceholder() {
+  const el = document.getElementById('csvEnd');
+  if (el && gI) el.placeholder = gI.length.toLocaleString();
+}
+
+function setStatus(msg,type){const el=document.getElementById('status');el.textContent=msg;el.className='status-'+type;}
+function showToast(msg, durationMs = 3500) {
+  const t = document.getElementById('infoToast');
+  document.getElementById('infoToastMsg').textContent = msg;
+  t.classList.add('show');
+  clearTimeout(t._tid);
+  t._tid = setTimeout(() => t.classList.remove('show'), durationMs);
+}
+function showError(msg, title='Error') {
+  document.getElementById('errTitle').textContent = title;
+  document.getElementById('errMsg').textContent   = msg;
+  const ov = document.getElementById('errOverlay');
+  ov.style.display = 'flex';
+  // close on Escape
+  ov._keyHandler = e => { if (e.key === 'Escape') closeErrModal(); };
+  document.addEventListener('keydown', ov._keyHandler);
+}
+function closeErrModal() {
+  const ov = document.getElementById('errOverlay');
+  ov.style.display = 'none';
+  if (ov._keyHandler) { document.removeEventListener('keydown', ov._keyHandler); ov._keyHandler = null; }
+}
+function resetAll(){
+  gI=gQ=gIorig=gQorig=null; gParseFmt=null; tdXRange=null; gRangeStart=0;
+  trSlots.forEach(t => { t.has=false; t.hold=false; t.I=t.Q=null; t.name=''; t.rs=0; });
+  trActive=0; trTarget=0; trRender();
+  document.getElementById('tracePanel').style.display='none';
+  // Reset all marker slots
+  MK_KEYS.forEach(k => {
+    mkSlots[k].forEach(s => { s.enabled=false; s.placed=false; s.x=s.y=null; });
+  });
+  mkActive=null; mkDelta=false; mkDeltaRef=0; mkRegs.clear();
+  document.getElementById('mkDeltaChk').checked=false;
+  document.getElementById('mkDeltaRef').disabled=true;
+  document.getElementById('mkReadings').innerHTML='';
+  document.getElementById('mkHint').textContent='';
+  [0,1,2,3].forEach(i => {
+    const b=document.getElementById(`mk-btn-${i}`);
+    b.classList.remove('mk-enabled','mk-active');
+    b.style.removeProperty('--mk-c');
+  });
+  document.getElementById('markerPanel').style.display='none';
+  document.getElementById('swapIQ').checked=false;
+  document.getElementById('asrEnable').checked=false;
+  document.getElementById('asrBits').value='1';
+  document.getElementById('asrControls').style.display='none';
+  document.getElementById('resampleEnable').checked=false;
+  document.getElementById('resampleRate').value='';
+  document.getElementById('resampleControls').style.display='none';
+  document.getElementById('fileInput').value='';
+  document.getElementById('fileInput')._file=null;
+  document.getElementById('fileInput')._xmlFile=null;
+  document.getElementById('fileName').textContent='No file chosen';
+  document.getElementById('analyzeBtn').disabled=true;
+  document.getElementById('plotContainer').style.display='none';
+  document.getElementById('statsPanel').style.display='none';
+  document.getElementById('exportPanel').style.display='none';
+  document.getElementById('csvStart').value='0';
+  document.getElementById('csvEnd').value='';
+  document.getElementById('dropZone').style.display='flex';
+  setStatus('','info');
+  saveConfig(); // persist the reset swap/ASR state so a later reload doesn't restore the pre-reset values
+}
+</script>
+</body>
+</html>
