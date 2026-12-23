@@ -2111,7 +2111,7 @@ function specCompute(I, Q, fs, fc, N, win, scale, gainDb, shiftEn) {
   const n = I.length;
   if (n < N) return null;
   const avgCount = Math.max(1, Math.floor(n / N));
-  const wC = makeWindow(win, N), wP = wC.reduce((s, v) => s + v * v, 0) / N;
+  const wC = makeWindow(win, N), { cg2, wP } = windowGains(wC);
   const psd = new Float64Array(N);
   for (let a = 0; a < avgCount; a++) {
     const off = Math.floor((n - N) * a / Math.max(1, avgCount - 1));
@@ -2133,10 +2133,12 @@ function specCompute(I, Q, fs, fc, N, win, scale, gainDb, shiftEn) {
   }
   // Front-end gain (dB) is subtracted so the plot reflects the level at the input.
   let yData, yLabel;
-  if (scale === 'dBFS') { yData = Array.from(psdS, v => 10 * Math.log10(v / (N * N * wP) + 1e-30) - gainDb); yLabel = 'dBFS'; }
+  // dBFS / Linear read tone level, so divide by the window's coherent gain squared: a
+  // full-scale tone on a bin reads 0 dBFS / 1.0 with every window.
+  if (scale === 'dBFS') { yData = Array.from(psdS, v => 10 * Math.log10(v / (N * N * cg2) + 1e-30) - gainDb); yLabel = 'dBFS'; }
   // dBm/Hz matches MATLAB pwelch output (divide by Fs*N*wP not N^2*wP)
   else if (scale === 'dBm') { yData = Array.from(psdS, v => 10 * Math.log10(v / (fs * N * wP) + 1e-30) + 30 - gainDb); yLabel = 'dBm/Hz'; }
-  else { const gainLin = Math.pow(10, gainDb / 20); yData = Array.from(psdS, v => Math.sqrt(v / (N * N * wP)) / gainLin); yLabel = 'Amplitude'; }
+  else { const gainLin = Math.pow(10, gainDb / 20); yData = Array.from(psdS, v => Math.sqrt(v / (N * N * cg2)) / gainLin); yLabel = 'Amplitude'; }
   return { freqs, yData, yLabel, avgCount };
 }
 function updateSpectrum() {
@@ -2172,12 +2174,13 @@ function updateSpectrum() {
   }, plotCfg);
   mkRegister('spectrum');
   mkUpdateUI();
-  const actualRbw = gFs / N;
+  const binHz = gFs / N;
+  const actualRbw = binHz * windowGains(makeWindow(win, N)).enbw;   // noise bandwidth, not bin spacing
   // Keep placeholder in sync so empty field shows what "auto" resolves to
   const rbwEl = document.getElementById('rbwInput');
-  if (rbwEl && !rbwEl.value.trim()) rbwEl.placeholder = actualRbw >= 1 ? Math.round(actualRbw).toString() : actualRbw.toFixed(2);
+  if (rbwEl && !rbwEl.value.trim()) rbwEl.placeholder = binHz >= 1 ? Math.round(binHz).toString() : binHz.toFixed(2);
   document.getElementById('windowInfo').textContent =
-    `RBW: ${fmtHz(actualRbw)}  ·  FFT: ${N} pts  ·  ${win}  ·  ${liveAvg} averages` +
+    `RBW: ${fmtHz(actualRbw)}  ·  Bin: ${fmtHz(binHz)}  ·  FFT: ${N} pts  ·  ${win}  ·  ${liveAvg} averages` +
     (gainDb ? `  ·  Gain: ${gainDb>0?'+':''}${gainDb} dB (subtracted)` : '') +
     (skipped.length ? `  ·  ${skipped.join(',')} shorter than FFT size - not shown` : '');
 }
@@ -2566,6 +2569,14 @@ function makeWindow(name,N){
     default:w[i]=1;
   }
   return w;
+}
+// cg2: coherent gain squared (tone level). wP: mean power (noise density).
+// enbw: equivalent noise bandwidth in bins = wP / cg2 (Rect 1.0, Hann 1.5, Flat Top 3.8).
+function windowGains(w) {
+  let s = 0, p = 0;
+  for (const v of w) { s += v; p += v * v; }
+  const cg2 = (s / w.length) ** 2, wP = p / w.length;
+  return { cg2, wP, enbw: wP / cg2 };
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
